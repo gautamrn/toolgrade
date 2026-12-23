@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from mcp import Tool
 
-from toolgrade.cases import Case, CaseError, find_problems, load_cases
+from toolgrade.cases import Case, CaseError, find_problems, load_cases, save_cases
 from toolgrade.cli import main
 
 TESTS = Path(__file__).parent
@@ -36,6 +36,7 @@ def test_load_cases_reads_every_field():
         ("- intent: Hi\n  tool: greet", "case 1: unknown field 'tool'"),
         ("- intent: Hi", "case 1: 'expected_tool' must be text"),
         ("- {intent: Hi, expected_tool: greet, arguments: 5}", "'arguments' must be"),
+        ("- {intent: Hi, expected_tool: greet, also_accept: wave}", "'also_accept'"),
         ("- intent: [", "not valid YAML"),
     ],
 )
@@ -66,6 +67,27 @@ def test_problems_name_wrong_types_and_unknown_tools():
     assert find_problems(cases, [ADD]) == [
         "case 1: a: 'five' is not of type 'integer'",
         "case 2: the server has no tool named 'subtract'",
+    ]
+
+
+def test_also_accept_loads_and_saves(tmp_path):
+    path = tmp_path / "cases.yaml"
+    case = Case("What is 5 plus 4?", "add", {"a": 5, "b": 4}, ("sum",))
+
+    save_cases([case], path)
+
+    assert "also_accept:\n  - sum" in path.read_text(encoding="utf-8")
+    assert load_cases(path) == [case]
+
+
+def test_problems_cover_every_accepted_tool():
+    total = Tool(name="total", input_schema={"properties": {"numbers": {}}})
+    case = Case("What is 5 plus 4?", "add", {"a": 5, "b": 4}, ("total", "sum"))
+
+    assert find_problems([case], [ADD, total]) == [
+        "case 1: also_accept 'total': unknown argument 'a'",
+        "case 1: also_accept 'total': unknown argument 'b'",
+        "case 1: the server has no tool named 'sum'",
     ]
 
 

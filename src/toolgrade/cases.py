@@ -10,7 +10,7 @@ from jsonschema import SchemaError
 from jsonschema.validators import validator_for
 from mcp import Tool
 
-FIELDS = {"intent", "expected_tool", "arguments"}
+FIELDS = {"intent", "expected_tool", "also_accept", "arguments"}
 
 
 class CaseError(Exception):
@@ -22,6 +22,8 @@ class Case:
     intent: str
     expected_tool: str
     arguments: dict[str, Any]
+    # Other tools that are equally right for this intent, with the same arguments.
+    also_accept: tuple[str, ...] = ()
 
 
 def load_cases(path: Path) -> list[Case]:
@@ -40,9 +42,9 @@ def load_cases(path: Path) -> list[Case]:
 
 def save_cases(cases: Sequence[Case], path: Path) -> None:
     """Write cases to a new YAML file. Raises CaseError if it already exists."""
-    items = [asdict(case) for case in cases]
     text = "\n".join(
-        yaml.safe_dump([item], sort_keys=False, allow_unicode=True) for item in items
+        yaml.safe_dump([_to_item(case)], sort_keys=False, allow_unicode=True)
+        for case in cases
     )
     try:
         with path.open("x", encoding="utf-8") as file:
@@ -53,15 +55,25 @@ def save_cases(cases: Sequence[Case], path: Path) -> None:
 
 def find_problems(cases: Sequence[Case], tools: Iterable[Tool]) -> list[str]:
     """Describe every way the cases disagree with the server's schemas."""
-    tools_by_name = {tool.name: tool for tool in tools}
+    tools = list(tools)
+    return [
+        f"case {number}: {problem}"
+        for number, case in enumerate(cases, start=1)
+        for problem in case_problems(case, tools)
+    ]
+
+
+def case_problems(case: Case, tools: Iterable[Tool]) -> list[str]:
+    """Describe every way one case disagrees with the server's schemas."""
+    schemas = {tool.name: tool.input_schema for tool in tools}
     problems = []
-    for number, case in enumerate(cases, start=1):
-        tool = tools_by_name.get(case.expected_tool)
-        if tool is None:
-            found = [f"the server has no tool named '{case.expected_tool}'"]
-        else:
-            found = argument_problems(case.arguments, tool.input_schema)
-        problems += [f"case {number}: {problem}" for problem in found]
+    for name in (case.expected_tool, *case.also_accept):
+        if name not in schemas:
+            problems.append(f"the server has no tool named '{name}'")
+            continue
+        prefix = "" if name == case.expected_tool else f"also_accept '{name}': "
+        found = _argument_problems(case.arguments, schemas[name])
+        problems += [prefix + problem for problem in found]
     return problems
 
 
@@ -78,11 +90,23 @@ def _parse_case(item: Any, number: int) -> Case:
     arguments = item.get("arguments", {})
     if not isinstance(arguments, dict):
         raise CaseError(f"case {number}: 'arguments' must be names and values")
-    return Case(item["intent"], item["expected_tool"], arguments)
+    also_accept = item.get("also_accept", [])
+    if not isinstance(also_accept, list) or not all(
+        isinstance(name, str) for name in also_accept
+    ):
+        raise CaseError(f"case {number}: 'also_accept' must be a list of tool names")
+    return Case(item["intent"], item["expected_tool"], arguments, tuple(also_accept))
 
 
-def argument_problems(arguments: dict[str, Any], schema: dict[str, Any]) -> list[str]:
-    """Describe every way the arguments disagree with a tool's input schema."""
+def _to_item(case: Case) -> dict[str, Any]:
+    item = asdict(case)
+    also_accept = item.pop("also_accept")
+    if also_accept:
+        item["also_accept"] = list(also_accept)
+    return item
+
+
+def _argument_problems(arguments: dict[str, Any], schema: dict[str, Any]) -> list[str]:
     # JSON Schema allows extra arguments by default, but here they are likely typos.
     known = schema.get("properties", {})
     problems = [f"unknown argument '{name}'" for name in arguments if name not in known]

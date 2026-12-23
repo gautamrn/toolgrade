@@ -22,7 +22,7 @@ PING = Tool(name="ping", input_schema={"type": "object"})
 
 
 def test_generate_keeps_valid_cases_and_explains_skipped_ones():
-    def write_case(tool):
+    def write_case(tool, tools):
         if tool.name == "ping":
             raise CaseError("the model didn't write a case")
         return Case("Say hello to Priya.", tool.name, {"name": "Priya"})
@@ -34,7 +34,7 @@ def test_generate_keeps_valid_cases_and_explains_skipped_ones():
 
 
 def test_generate_skips_cases_that_break_the_schema():
-    def write_case(tool):
+    def write_case(tool, tools):
         return Case("Say hello to Priya.", tool.name, {"username": "Priya"})
 
     cases, skipped = generate_cases([GREET], write_case)

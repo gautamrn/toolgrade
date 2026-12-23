@@ -60,6 +60,18 @@ Test cases live in a YAML file that you can edit or write by hand:
     b: 4
 ```
 
+If two tools are equally right for a request, list the others so an agent isn't
+marked wrong for picking one of them:
+
+```yaml
+- intent: Show me the full text of notes.txt.
+  expected_tool: read_file
+  arguments:
+    path: notes.txt
+  also_accept:
+    - read_text_file
+```
+
 Check them against a server's real tools and schemas:
 
 ```
