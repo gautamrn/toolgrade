@@ -2,8 +2,17 @@
 
 Grade how well AI agents can actually use your MCP server, in your own CI.
 
-**Status: building in public.** There is nothing to install yet. The roadmap
-below shows what works and what doesn't.
+**Status: building in public.** The CLI installs and prints its version. It
+can't grade a server yet; the roadmap below shows what's done.
+
+## Install
+
+Requires Python 3.10 or newer. From a clone of this repo:
+
+```
+pip install -e .
+toolgrade --version
+```
 
 ## Why
 
