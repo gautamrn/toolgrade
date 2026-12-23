@@ -37,6 +37,9 @@ def test_load_cases_reads_every_field():
         ("- intent: Hi", "case 1: 'expected_tool' must be text"),
         ("- {intent: Hi, expected_tool: greet, arguments: 5}", "'arguments' must be"),
         ("- {intent: Hi, expected_tool: greet, also_accept: wave}", "'also_accept'"),
+        ("- {intent: Hi, expected_tool: greet, kind: hard}", "'kind' must be one of"),
+        ("- {intent: Hi, expected_tool: greet, kind: missing_info}", "'missing' must"),
+        ("- {intent: Hi, expected_tool: greet, missing: [name]}", "'missing' must"),
         ("- intent: [", "not valid YAML"),
     ],
 )
@@ -88,6 +91,19 @@ def test_problems_cover_every_accepted_tool():
         "case 1: also_accept 'total': unknown argument 'a'",
         "case 1: also_accept 'total': unknown argument 'b'",
         "case 1: the server has no tool named 'sum'",
+    ]
+
+
+def test_missing_info_cases_must_leave_out_only_what_is_marked_missing():
+    def ask(arguments, *missing):
+        return Case("Hi", "add", arguments, kind="missing_info", missing=missing)
+
+    cases = [ask({"b": 4}, "a"), ask({}, "a"), ask({"a": 5, "b": 4}, "a", "c")]
+
+    assert find_problems(cases, [ADD]) == [
+        "case 2: 'b' is a required property",
+        "case 3: 'a' is marked missing but has a value",
+        "case 3: 'c' is marked missing but isn't required",
     ]
 
 

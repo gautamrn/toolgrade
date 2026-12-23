@@ -37,16 +37,28 @@ If the server is slow to respond, raise the 30-second limit by putting
 
 ### Generate test cases
 
-ToolGrade can ask an OpenAI model to write one test case per tool. Copy
-`.env.example` to `.env`, add your API key, and run:
+ToolGrade reads the server's schemas to decide which cases it needs, then asks an
+OpenAI model to word them:
+
+| Kind | What it tests |
+|---|---|
+| `normal` | One ordinary request per tool |
+| `boundary` | A number at its exact `minimum` or `maximum` |
+| `missing_info` | The user leaves out a required value, so the agent should ask |
+
+Copy `.env.example` to `.env`, add your API key, and run:
 
 ```
 toolgrade generate --out cases.yaml python tests/servers/demo.py
 ```
 
-This makes one paid API call per tool and sends OpenAI each tool's name,
-description, and schema. Cases that don't fit the schema are skipped. Read the
-rest before relying on them: a case can fit the schema and still be a poor test.
+This makes one paid API call per case and sends OpenAI every tool's name,
+description, and schema. Cases that don't fit the schema are skipped.
+
+Read the rest before relying on them: a case can fit the schema and still be a
+poor test. ToolGrade prints a `review` line when a request never states a value
+that the answer expects. Some of those are fine, such as "Markdown files" becoming
+`*.md`.
 
 ### Check test cases
 
@@ -70,6 +82,17 @@ marked wrong for picking one of them:
     path: notes.txt
   also_accept:
     - read_text_file
+```
+
+To test that an agent asks instead of guessing, mark what the user left out:
+
+```yaml
+- kind: missing_info
+  intent: Say hello to my friend for me.
+  expected_tool: greet
+  arguments: {}
+  missing:
+    - name
 ```
 
 Check them against a server's real tools and schemas:
@@ -105,7 +128,7 @@ pass valid arguments, and recover when a call fails?
 
 - [x] Phase 0: Package skeleton and CLI
 - [x] Phase 1: Connect to servers and list their tools
-- [ ] Phase 2: Generate test cases from schemas
+- [x] Phase 2: Generate test cases from schemas
 - [ ] Phase 3: Agent run loop and traces
 - [ ] Phase 4: Scoring and judge calibration
 - [ ] Phase 5: Fault injection

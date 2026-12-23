@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 from mcp import StdioServerParameters
 
 from toolgrade import __version__
-from toolgrade.cases import CaseError, find_problems, load_cases, save_cases
+from toolgrade.cases import Case, CaseError, find_problems, load_cases, save_cases
 from toolgrade.connect import DEFAULT_TIMEOUT, ConnectError, Server, fetch_tools
 from toolgrade.generate import (
     DEFAULT_MODEL,
@@ -21,6 +21,8 @@ from toolgrade.generate import (
     openai_case_writer,
 )
 from toolgrade.introspect import build_catalog, format_catalog
+from toolgrade.plans import plan_cases
+from toolgrade.review import review_hints
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -45,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_server_arguments(check_parser)
 
     generate_parser = commands.add_parser(
-        "generate", help="write a test case for each of a server's tools"
+        "generate", help="write test cases for a server's tools"
     )
     generate_parser.add_argument(
         "--out", type=Path, required=True, help="new YAML file to write"
@@ -87,9 +89,15 @@ def check_cases(path: Path, server: Server, timeout: float) -> int:
     cases = load_cases(path)
     problems = find_problems(cases, asyncio.run(fetch_tools(server, timeout)))
     for problem in problems:
-        print(problem)
+        print(f"problem in {problem}")
+    print_review_hints(cases)
     print(f"{len(cases)} cases checked, {len(problems)} problems found")
     return 1 if problems else 0
+
+
+def print_review_hints(cases: Sequence[Case]) -> None:
+    for hint in review_hints(cases):
+        print(f"review {hint}")
 
 
 def write_cases(path: Path, model: str, server: Server, timeout: float) -> int:
@@ -100,13 +108,16 @@ def write_cases(path: Path, model: str, server: Server, timeout: float) -> int:
     writer = openai_case_writer(model)
     tools = asyncio.run(fetch_tools(server, timeout))
 
-    print(f"Writing {len(tools)} cases with {model}...")
-    cases, skipped = generate_cases(tools, writer)
+    plans = plan_cases(tools)
+
+    print(f"Writing {len(plans)} cases for {len(tools)} tools with {model}...")
+    cases, skipped = generate_cases(plans, tools, writer)
     for reason in skipped:
         print(f"skipped {reason}")
     if not cases:
         raise GenerateError("no valid cases were generated")
     save_cases(cases, path)
+    print_review_hints(cases)
     print(f"{len(cases)} cases saved to {path}, {len(skipped)} skipped")
     return 0
 

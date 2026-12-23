@@ -1,7 +1,7 @@
 """Read test cases from YAML and check them against a server's tools."""
 
 from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +10,10 @@ from jsonschema import SchemaError
 from jsonschema.validators import validator_for
 from mcp import Tool
 
-FIELDS = {"intent", "expected_tool", "also_accept", "arguments"}
+from toolgrade.introspect import required_args
+
+KINDS = ("normal", "boundary", "missing_info")
+FIELDS = {"kind", "intent", "expected_tool", "arguments", "also_accept", "missing"}
 
 
 class CaseError(Exception):
@@ -24,6 +27,9 @@ class Case:
     arguments: dict[str, Any]
     # Other tools that are equally right for this intent, with the same arguments.
     also_accept: tuple[str, ...] = ()
+    kind: str = "normal"
+    # Required arguments the user left out. The agent should ask, not call the tool.
+    missing: tuple[str, ...] = ()
 
 
 def load_cases(path: Path) -> list[Case]:
@@ -37,7 +43,13 @@ def load_cases(path: Path) -> list[Case]:
 
     if not isinstance(data, list) or not data:
         raise CaseError(f"'{path}' must contain a list of cases")
-    return [_parse_case(item, number) for number, item in enumerate(data, start=1)]
+    cases = []
+    for number, item in enumerate(data, start=1):
+        try:
+            cases.append(_parse_case(item))
+        except CaseError as error:
+            raise CaseError(f"case {number}: {error}") from error
+    return cases
 
 
 def save_cases(cases: Sequence[Case], path: Path) -> None:
@@ -72,51 +84,83 @@ def case_problems(case: Case, tools: Iterable[Tool]) -> list[str]:
             problems.append(f"the server has no tool named '{name}'")
             continue
         prefix = "" if name == case.expected_tool else f"also_accept '{name}': "
-        found = _argument_problems(case.arguments, schemas[name])
+        found = _argument_problems(case, schemas[name])
         problems += [prefix + problem for problem in found]
     return problems
 
 
-def _parse_case(item: Any, number: int) -> Case:
+def _parse_case(item: Any) -> Case:
     if not isinstance(item, dict):
-        raise CaseError(f"case {number}: must be a set of fields")
+        raise CaseError("must be a set of fields")
     unknown = [str(field) for field in item if field not in FIELDS]
     if unknown:
-        raise CaseError(f"case {number}: unknown field '{unknown[0]}'")
+        raise CaseError(f"unknown field '{unknown[0]}'")
     for field in ("intent", "expected_tool"):
         value = item.get(field)
         if not isinstance(value, str) or not value.strip():
-            raise CaseError(f"case {number}: '{field}' must be text")
+            raise CaseError(f"'{field}' must be text")
     arguments = item.get("arguments", {})
     if not isinstance(arguments, dict):
-        raise CaseError(f"case {number}: 'arguments' must be names and values")
-    also_accept = item.get("also_accept", [])
-    if not isinstance(also_accept, list) or not all(
-        isinstance(name, str) for name in also_accept
-    ):
-        raise CaseError(f"case {number}: 'also_accept' must be a list of tool names")
-    return Case(item["intent"], item["expected_tool"], arguments, tuple(also_accept))
+        raise CaseError("'arguments' must be names and values")
+    kind = item.get("kind", "normal")
+    if kind not in KINDS:
+        raise CaseError(f"'kind' must be one of: {', '.join(KINDS)}")
+    missing = _parse_names(item, "missing")
+    if bool(missing) != (kind == "missing_info"):
+        raise CaseError("'missing' must be used with 'kind: missing_info'")
+    return Case(
+        intent=item["intent"],
+        expected_tool=item["expected_tool"],
+        arguments=arguments,
+        also_accept=_parse_names(item, "also_accept"),
+        kind=kind,
+        missing=missing,
+    )
+
+
+def _parse_names(item: dict, field: str) -> tuple[str, ...]:
+    names = item.get(field, [])
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise CaseError(f"'{field}' must be a list of names")
+    return tuple(names)
 
 
 def _to_item(case: Case) -> dict[str, Any]:
-    item = asdict(case)
-    also_accept = item.pop("also_accept")
-    if also_accept:
-        item["also_accept"] = list(also_accept)
+    item: dict[str, Any] = {
+        "kind": case.kind,
+        "intent": case.intent,
+        "expected_tool": case.expected_tool,
+        "arguments": case.arguments,
+    }
+    if case.also_accept:
+        item["also_accept"] = list(case.also_accept)
+    if case.missing:
+        item["missing"] = list(case.missing)
     return item
 
 
-def _argument_problems(arguments: dict[str, Any], schema: dict[str, Any]) -> list[str]:
-    # JSON Schema allows extra arguments by default, but here they are likely typos.
-    known = schema.get("properties", {})
-    problems = [f"unknown argument '{name}'" for name in arguments if name not in known]
-
+def _argument_problems(case: Case, schema: dict[str, Any]) -> list[str]:
     validator = validator_for(schema)
     try:
         validator.check_schema(schema)
     except SchemaError as error:
         return [f"the server's schema is invalid: {error.message}"]
-    for error in validator(schema).iter_errors(arguments):
+
+    # JSON Schema allows extra arguments by default, but here they are likely typos.
+    known = schema.get("properties", {})
+    problems = [f"unknown argument '{n}'" for n in case.arguments if n not in known]
+
+    required = required_args(schema)
+    for name in case.missing:
+        if name not in required:
+            problems.append(f"'{name}' is marked missing but isn't required")
+        if name in case.arguments:
+            problems.append(f"'{name}' is marked missing but has a value")
+    if case.missing:
+        still_required = [name for name in required if name not in case.missing]
+        schema = {**schema, "required": still_required}
+
+    for error in validator(schema).iter_errors(case.arguments):
         location = ".".join(str(part) for part in error.absolute_path)
         problems.append(f"{location}: {error.message}" if location else error.message)
     return problems

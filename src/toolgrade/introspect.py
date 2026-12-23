@@ -22,7 +22,7 @@ def build_catalog(tools: Iterable[Tool]) -> list[CatalogEntry]:
         CatalogEntry(
             name=tool.name,
             description=tool.description or "",
-            required=_required_args(tool.input_schema),
+            required=required_args(tool.input_schema),
         )
         for tool in tools
     ]
@@ -46,7 +46,7 @@ def format_catalog(catalog: Sequence[CatalogEntry], width: int) -> str:
     )
 
 
-def _required_args(schema: dict) -> tuple[str, ...]:
+def required_args(schema: dict) -> tuple[str, ...]:
     """Read `required` without trusting it: servers may omit or misuse it."""
     required = schema.get("required")
     if not isinstance(required, list):
