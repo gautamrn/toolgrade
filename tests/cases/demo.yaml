@@ -1,0 +1,10 @@
+- intent: Say hello to G4.
+  expected_tool: greet
+  arguments:
+    name: G4
+
+- intent: What is 5 plus 4?
+  expected_tool: add
+  arguments:
+    a: 5
+    b: 4

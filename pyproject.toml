@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Gautam Nigam" }]
-dependencies = ["httpx2", "mcp>=2.4,<3"]
+dependencies = ["httpx2", "jsonschema>=4", "mcp>=2.4,<3", "pyyaml>=6"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

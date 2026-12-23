@@ -3,8 +3,8 @@
 Grade how well AI agents can actually use your MCP server, in your own CI.
 
 **Status: building in public.** The CLI can connect to an MCP server, local or
-remote, and show a table of its tools. It can't grade a server yet; the roadmap
-below shows what's done.
+remote, show a table of its tools, and check hand-written test cases against
+them. It can't grade a server yet; the roadmap below shows what's done.
 
 ## Install
 
@@ -34,6 +34,29 @@ Servers that require a login aren't supported yet.
 
 If the server is slow to respond, raise the 30-second limit by putting
 `--timeout 120` right after `list`.
+
+### Check test cases
+
+Test cases live in a YAML file you write by hand:
+
+```yaml
+- intent: What is 5 plus 4?
+  expected_tool: add
+  arguments:
+    a: 5
+    b: 4
+```
+
+Check them against a server's real tools and schemas:
+
+```
+toolgrade check tests/cases/demo.yaml python tests/servers/demo.py
+```
+
+This catches unknown tools, wrong argument names, and values that don't fit the
+schema. ToolGrade can't run the cases against a model yet.
+
+### Safety
 
 When you pass a command, ToolGrade runs it on your machine with no sandbox, so
 only use it with servers you trust.
