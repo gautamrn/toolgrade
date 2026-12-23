@@ -20,7 +20,7 @@ from toolgrade.generate import (
     generate_cases,
     openai_case_writer,
 )
-from toolgrade.introspect import build_catalog, format_catalog
+from toolgrade.introspect import build_catalog, format_catalog, is_deprecated
 from toolgrade.plans import plan_cases
 from toolgrade.review import review_hints
 
@@ -110,7 +110,10 @@ def write_cases(path: Path, model: str, server: Server, timeout: float) -> int:
 
     plans = plan_cases(tools)
 
-    print(f"Writing {len(plans)} cases for {len(tools)} tools with {model}...")
+    for tool in tools:
+        if is_deprecated(tool):
+            print(f"not testing {tool.name}: its description says it's deprecated")
+    print(f"Writing {len(plans)} cases with {model}...")
     cases, skipped = generate_cases(plans, tools, writer)
     for reason in skipped:
         print(f"skipped {reason}")

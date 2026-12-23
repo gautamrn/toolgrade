@@ -38,6 +38,14 @@ def test_values_the_user_never_stated_are_flagged(intent, arguments, hint):
     assert review_hints([case]) == [f"case 1: the request never says {hint}"]
 
 
+def test_no_tool_cases_always_need_a_look():
+    case = Case("Delete old.txt.", None, {}, kind="no_tool")
+
+    assert review_hints([case]) == [
+        "case 1: make sure that no tool, or mix of tools, can do this"
+    ]
+
+
 def test_only_unmistakable_tool_names_are_flagged():
     cases = [
         Case("Please add these up.", "add", {}),

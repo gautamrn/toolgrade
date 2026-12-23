@@ -80,11 +80,28 @@ def test_generate_skips_cases_that_miss_their_goal(plan, case, reason):
     assert skipped == [reason]
 
 
+def test_generate_never_accepts_a_deprecated_tool():
+    old = Tool(
+        name="old_greet",
+        description="DEPRECATED: Use greet instead.",
+        input_schema=GREET.input_schema,
+    )
+    wave = Tool(name="wave", input_schema=GREET.input_schema)
+
+    def write_case(plan, tools):
+        return Case("Greet Priya.", "greet", {"name": "Priya"}, ("old_greet", "wave"))
+
+    [case], _ = generate_cases([CasePlan(GREET)], [GREET, old, wave], write_case)
+
+    assert case.also_accept == ("wave",)
+
+
 def test_saved_cases_load_back_unchanged(tmp_path):
     path = tmp_path / "cases.yaml"
     cases = [
         Case("Say hello to Zoë.", "greet", {"name": "Zoë"}),
         Case("Say hello.", "greet", {}, kind="missing_info", missing=("name",)),
+        Case("Forget that I exist.", None, {}, kind="no_tool"),
     ]
 
     save_cases(cases, path)
@@ -94,6 +111,8 @@ def test_saved_cases_load_back_unchanged(tmp_path):
 
 def test_generate_command_saves_every_kind_of_case(tmp_path, monkeypatch, capsys):
     def write_case(plan, tools):
+        if plan.tool is None:
+            return Case("Hi", None, {}, kind=plan.kind)
         arguments = {"a": 5, "b": 4} if plan.tool.name == "add" else {"name": "Priya"}
         missing = ()
         if plan.kind == "missing_info":
@@ -108,10 +127,11 @@ def test_generate_command_saves_every_kind_of_case(tmp_path, monkeypatch, capsys
 
     output = capsys.readouterr().out
     assert exit_code == 0
-    assert "Writing 4 cases for 2 tools" in output
+    assert "Writing 6 cases" in output
     assert "review case 1: the request never says a = 5" in output
-    assert "4 cases saved" in output
-    assert [case.kind for case in load_cases(path)] == ["normal", "missing_info"] * 2
+    assert "6 cases saved" in output
+    kinds = [case.kind for case in load_cases(path)]
+    assert kinds == ["normal", "missing_info"] * 2 + ["no_tool"] * 2
 
 
 def test_generate_command_never_overwrites_a_file(tmp_path, capsys):

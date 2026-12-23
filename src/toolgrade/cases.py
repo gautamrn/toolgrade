@@ -12,7 +12,7 @@ from mcp import Tool
 
 from toolgrade.introspect import required_args
 
-KINDS = ("normal", "boundary", "missing_info")
+KINDS = ("normal", "boundary", "missing_info", "no_tool")
 FIELDS = {"kind", "intent", "expected_tool", "arguments", "also_accept", "missing"}
 
 
@@ -23,7 +23,8 @@ class CaseError(Exception):
 @dataclass(frozen=True)
 class Case:
     intent: str
-    expected_tool: str
+    # None for a no_tool case, where the agent should say it can't, and call nothing.
+    expected_tool: str | None
     arguments: dict[str, Any]
     # Other tools that are equally right for this intent, with the same arguments.
     also_accept: tuple[str, ...] = ()
@@ -77,6 +78,8 @@ def find_problems(cases: Sequence[Case], tools: Iterable[Tool]) -> list[str]:
 
 def case_problems(case: Case, tools: Iterable[Tool]) -> list[str]:
     """Describe every way one case disagrees with the server's schemas."""
+    if case.expected_tool is None:
+        return []
     schemas = {tool.name: tool.input_schema for tool in tools}
     problems = []
     for name in (case.expected_tool, *case.also_accept):
@@ -95,16 +98,20 @@ def _parse_case(item: Any) -> Case:
     unknown = [str(field) for field in item if field not in FIELDS]
     if unknown:
         raise CaseError(f"unknown field '{unknown[0]}'")
-    for field in ("intent", "expected_tool"):
-        value = item.get(field)
-        if not isinstance(value, str) or not value.strip():
-            raise CaseError(f"'{field}' must be text")
-    arguments = item.get("arguments", {})
-    if not isinstance(arguments, dict):
-        raise CaseError("'arguments' must be names and values")
     kind = item.get("kind", "normal")
     if kind not in KINDS:
         raise CaseError(f"'kind' must be one of: {', '.join(KINDS)}")
+    _require_text(item, "intent")
+    if kind == "no_tool":
+        extra = [field for field in item if field not in ("kind", "intent")]
+        if extra:
+            raise CaseError(f"a no_tool case can't have '{extra[0]}'")
+        return Case(item["intent"], None, {}, kind=kind)
+
+    _require_text(item, "expected_tool")
+    arguments = item.get("arguments", {})
+    if not isinstance(arguments, dict):
+        raise CaseError("'arguments' must be names and values")
     missing = _parse_names(item, "missing")
     if bool(missing) != (kind == "missing_info"):
         raise CaseError("'missing' must be used with 'kind: missing_info'")
@@ -118,6 +125,12 @@ def _parse_case(item: Any) -> Case:
     )
 
 
+def _require_text(item: dict, field: str) -> None:
+    value = item.get(field)
+    if not isinstance(value, str) or not value.strip():
+        raise CaseError(f"'{field}' must be text")
+
+
 def _parse_names(item: dict, field: str) -> tuple[str, ...]:
     names = item.get(field, [])
     if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
@@ -126,6 +139,8 @@ def _parse_names(item: dict, field: str) -> tuple[str, ...]:
 
 
 def _to_item(case: Case) -> dict[str, Any]:
+    if case.expected_tool is None:
+        return {"kind": case.kind, "intent": case.intent}
     item: dict[str, Any] = {
         "kind": case.kind,
         "intent": case.intent,

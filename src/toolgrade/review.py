@@ -19,6 +19,10 @@ def review_hints(cases: Sequence[Case]) -> list[str]:
 
 
 def _case_hints(case: Case) -> Iterator[str]:
+    if case.expected_tool is None:
+        yield "make sure that no tool, or mix of tools, can do this"
+        return
+
     intent = _normalize(case.intent)
     # A name like "add" is also an ordinary word, but "read_file" is a giveaway.
     if re.search(r"[^a-z]", case.expected_tool) and _normalize(

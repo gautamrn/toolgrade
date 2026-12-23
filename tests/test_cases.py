@@ -40,6 +40,7 @@ def test_load_cases_reads_every_field():
         ("- {intent: Hi, expected_tool: greet, kind: hard}", "'kind' must be one of"),
         ("- {intent: Hi, expected_tool: greet, kind: missing_info}", "'missing' must"),
         ("- {intent: Hi, expected_tool: greet, missing: [name]}", "'missing' must"),
+        ("- {intent: Hi, kind: no_tool, expected_tool: greet}", "no_tool case can't"),
         ("- intent: [", "not valid YAML"),
     ],
 )

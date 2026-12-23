@@ -1,5 +1,6 @@
 """Turn a server's tool list into a catalog."""
 
+import re
 import textwrap
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -44,6 +45,13 @@ def format_catalog(catalog: Sequence[CatalogEntry], width: int) -> str:
         + textwrap.shorten(description, description_width, placeholder="...")
         for name, args, description in [HEADERS, *rows]
     )
+
+
+def is_deprecated(tool: Tool) -> bool:
+    """Whether the description tells agents not to use the tool."""
+    # Stricter than the bare word, so "Lists deprecated APIs" doesn't count.
+    pattern = r"\bDEPRECATED\b|\b[Dd]eprecated:|\(deprecated\)|\bis deprecated\b"
+    return re.search(pattern, tool.description or "") is not None
 
 
 def required_args(schema: dict) -> tuple[str, ...]:

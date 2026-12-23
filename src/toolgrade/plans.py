@@ -6,32 +6,44 @@ from typing import Any
 
 from mcp import Tool
 
-from toolgrade.introspect import required_args
+from toolgrade.introspect import is_deprecated, required_args
 
 # Some libraries add these limits to every integer, so they aren't real boundaries.
 MAX_SAFE_INTEGER = 2**53 - 1
 
+# What the requests that no tool can fulfil are about.
+NO_TOOL_TOPICS = ("an action", "a piece of information")
+
 
 @dataclass(frozen=True)
 class CasePlan:
-    tool: Tool
+    # None for a no_tool case.
+    tool: Tool | None
     kind: str = "normal"
     # The argument that a boundary or missing_info case is about.
     argument: str | None = None
     # The exact value that a boundary case must use.
     value: float | None = None
+    # What a no_tool case asks for.
+    topic: str | None = None
 
 
 def plan_cases(tools: Iterable[Tool]) -> list[CasePlan]:
-    """Plan a normal case per tool, one per number limit, and one missing value."""
+    """Plan the cases for each tool, then requests that no tool can fulfil.
+
+    Deprecated tools get no cases, because they are never the best choice.
+    """
     plans = []
     for tool in tools:
+        if is_deprecated(tool):
+            continue
         plans.append(CasePlan(tool))
         for argument, value in _number_limits(tool.input_schema):
             plans.append(CasePlan(tool, "boundary", argument, value))
         required = required_args(tool.input_schema)
         if required:
             plans.append(CasePlan(tool, "missing_info", required[0]))
+    plans += [CasePlan(None, "no_tool", topic=topic) for topic in NO_TOOL_TOPICS]
     return plans
 
 

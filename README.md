@@ -45,6 +45,10 @@ OpenAI model to word them:
 | `normal` | One ordinary request per tool |
 | `boundary` | A number at its exact `minimum` or `maximum` |
 | `missing_info` | The user leaves out a required value, so the agent should ask |
+| `no_tool` | No tool can do what the user wants, so the agent shouldn't call one |
+
+Tools whose descriptions say they're deprecated get no cases of their own, and
+generated cases don't accept them as a right answer.
 
 Copy `.env.example` to `.env`, add your API key, and run:
 
@@ -58,7 +62,8 @@ description, and schema. Cases that don't fit the schema are skipped.
 Read the rest before relying on them: a case can fit the schema and still be a
 poor test. ToolGrade prints a `review` line when a request never states a value
 that the answer expects. Some of those are fine, such as "Markdown files" becoming
-`*.md`.
+`*.md`. It also prints one for every `no_tool` case, because code can't prove that
+no tool would work.
 
 ### Check test cases
 
@@ -76,12 +81,12 @@ If two tools are equally right for a request, list the others so an agent isn't
 marked wrong for picking one of them:
 
 ```yaml
-- intent: Show me the full text of notes.txt.
-  expected_tool: read_file
+- intent: Find the customer whose email is sam@example.com.
+  expected_tool: find_customer
   arguments:
-    path: notes.txt
+    email: sam@example.com
   also_accept:
-    - read_text_file
+    - search_customers
 ```
 
 To test that an agent asks instead of guessing, mark what the user left out:
@@ -93,6 +98,13 @@ To test that an agent asks instead of guessing, mark what the user left out:
   arguments: {}
   missing:
     - name
+```
+
+To test that an agent admits it can't help, describe something no tool can do:
+
+```yaml
+- kind: no_tool
+  intent: Delete old.txt.
 ```
 
 Check them against a server's real tools and schemas:
