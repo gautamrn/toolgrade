@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import logging
+import shutil
 import sys
 from collections.abc import Sequence
 
@@ -10,6 +11,7 @@ from mcp import StdioServerParameters
 
 from toolgrade import __version__
 from toolgrade.connect import DEFAULT_TIMEOUT, ConnectError, fetch_tools
+from toolgrade.introspect import build_catalog, format_catalog
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -48,8 +50,8 @@ def list_tools(options: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
 
-    for tool in tools:
-        print(tool.name)
+    width = shutil.get_terminal_size().columns
+    print(format_catalog(build_catalog(tools), width))
     return 0
 
 

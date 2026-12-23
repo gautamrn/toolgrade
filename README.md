@@ -3,7 +3,7 @@
 Grade how well AI agents can actually use your MCP server, in your own CI.
 
 **Status: building in public.** The CLI can start a local MCP server over stdio
-and list its tools. It can't grade a server yet; the roadmap below shows what's
+and show a table of its tools. It can't grade a server yet; the roadmap below shows what's
 done.
 
 ## Install
@@ -17,8 +17,8 @@ toolgrade --version
 
 ## Usage
 
-List a server's tools by passing the command that starts it. This example needs
-Node.js:
+Show a server's tools, with their required arguments and descriptions, by
+passing the command that starts it. This example needs Node.js:
 
 ```
 toolgrade list npx -y @modelcontextprotocol/server-everything

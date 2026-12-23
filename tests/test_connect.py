@@ -12,7 +12,10 @@ def test_list_prints_tools_from_a_stdio_server(capsys):
     exit_code = main(["list", sys.executable, str(DEMO_SERVER)])
 
     assert exit_code == 0
-    assert capsys.readouterr().out.splitlines() == ["add", "greet"]
+    header, add, greet = capsys.readouterr().out.splitlines()
+    assert header.split() == ["TOOL", "REQUIRED", "ARGS", "DESCRIPTION"]
+    assert add.split(maxsplit=3) == ["add", "a,", "b", "Add two numbers."]
+    assert greet.split(maxsplit=2) == ["greet", "name", "Greet someone by name."]
 
 
 @pytest.mark.parametrize(
