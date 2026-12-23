@@ -7,7 +7,7 @@ name = "toolgrade"
 version = "0.0.1"
 description = "Grade how well AI agents can use your MCP server."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Gautam Nigam" }]

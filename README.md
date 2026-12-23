@@ -8,7 +8,7 @@ done.
 
 ## Install
 
-Requires Python 3.10 or newer. From a clone of this repo:
+Requires Python 3.11 or newer. From a clone of this repo:
 
 ```
 pip install -e .
@@ -23,6 +23,9 @@ Node.js:
 ```
 toolgrade list npx -y @modelcontextprotocol/server-everything
 ```
+
+If the server is slow to start, raise the 30-second limit by putting
+`--timeout 120` right after `list`.
 
 ToolGrade runs that command on your machine with no sandbox, so only use it
 with servers you trust.
@@ -44,7 +47,7 @@ pass valid arguments, and recover when a call fails?
 
 ## Roadmap
 
-- [ ] Phase 0: Package skeleton and CLI
+- [x] Phase 0: Package skeleton and CLI
 - [ ] Phase 1: Connect to servers and list their tools
 - [ ] Phase 2: Generate test cases from schemas
 - [ ] Phase 3: Agent run loop and traces

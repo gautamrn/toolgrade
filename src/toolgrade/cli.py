@@ -2,12 +2,14 @@
 
 import argparse
 import asyncio
+import logging
+import sys
 from collections.abc import Sequence
 
 from mcp import StdioServerParameters
 
 from toolgrade import __version__
-from toolgrade.connect import fetch_tools
+from toolgrade.connect import DEFAULT_TIMEOUT, ConnectError, fetch_tools
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,6 +25,12 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command")
 
     list_parser = commands.add_parser("list", help="list a server's tools")
+    list_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT,
+        help="seconds to wait for the server (default: %(default)g)",
+    )
     list_parser.add_argument("program", help="program that starts the server")
     list_parser.add_argument(
         "args",
@@ -32,15 +40,28 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def list_tools(options: argparse.Namespace) -> int:
+    server = StdioServerParameters(command=options.program, args=options.args)
+    try:
+        tools = asyncio.run(fetch_tools(server, options.timeout))
+    except ConnectError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+    for tool in tools:
+        print(tool.name)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    # The MCP SDK logs a full traceback for each bad line a server prints.
+    logging.getLogger("mcp").addHandler(logging.NullHandler())
+
     parser = build_parser()
     options = parser.parse_args(argv)
 
     if options.command == "list":
-        server = StdioServerParameters(command=options.program, args=options.args)
-        for tool in asyncio.run(fetch_tools(server)):
-            print(tool.name)
-        return 0
+        return list_tools(options)
 
     parser.print_help()
     return 0
