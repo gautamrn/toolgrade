@@ -8,11 +8,18 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from dotenv import load_dotenv
 from mcp import StdioServerParameters
 
 from toolgrade import __version__
-from toolgrade.cases import CaseError, find_problems, load_cases
+from toolgrade.cases import CaseError, find_problems, load_cases, save_cases
 from toolgrade.connect import DEFAULT_TIMEOUT, ConnectError, Server, fetch_tools
+from toolgrade.generate import (
+    DEFAULT_MODEL,
+    GenerateError,
+    generate_cases,
+    openai_case_writer,
+)
 from toolgrade.introspect import build_catalog, format_catalog
 
 
@@ -36,6 +43,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     check_parser.add_argument("cases", type=Path, help="YAML file of test cases")
     _add_server_arguments(check_parser)
+
+    generate_parser = commands.add_parser(
+        "generate", help="write a test case for each of a server's tools"
+    )
+    generate_parser.add_argument(
+        "--out", type=Path, required=True, help="new YAML file to write"
+    )
+    generate_parser.add_argument(
+        "--model",
+        default=DEFAULT_MODEL,
+        help="OpenAI model that writes the cases (default: %(default)s)",
+    )
+    _add_server_arguments(generate_parser)
     return parser
 
 
@@ -72,6 +92,25 @@ def check_cases(path: Path, server: Server, timeout: float) -> int:
     return 1 if problems else 0
 
 
+def write_cases(path: Path, model: str, server: Server, timeout: float) -> int:
+    # Check everything that's free before making paid API calls.
+    if path.exists():
+        raise CaseError(f"'{path}' already exists; choose another name")
+    load_dotenv(".env")
+    writer = openai_case_writer(model)
+    tools = asyncio.run(fetch_tools(server, timeout))
+
+    print(f"Writing {len(tools)} cases with {model}...")
+    cases, skipped = generate_cases(tools, writer)
+    for reason in skipped:
+        print(f"skipped {reason}")
+    if not cases:
+        raise GenerateError("no valid cases were generated")
+    save_cases(cases, path)
+    print(f"{len(cases)} cases saved to {path}, {len(skipped)} skipped")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     # The MCP SDK logs a full traceback for each bad line a server prints.
     logging.getLogger("mcp").addHandler(logging.NullHandler())
@@ -93,7 +132,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if options.command == "check":
             return check_cases(options.cases, server, options.timeout)
+        if options.command == "generate":
+            return write_cases(options.out, options.model, server, options.timeout)
         return list_tools(server, options.timeout)
-    except (CaseError, ConnectError) as error:
+    except (CaseError, ConnectError, GenerateError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

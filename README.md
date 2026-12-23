@@ -3,8 +3,8 @@
 Grade how well AI agents can actually use your MCP server, in your own CI.
 
 **Status: building in public.** The CLI can connect to an MCP server, local or
-remote, show a table of its tools, and check hand-written test cases against
-them. It can't grade a server yet; the roadmap below shows what's done.
+remote, show a table of its tools, and generate and check test cases for them.
+It can't grade a server yet; the roadmap below shows what's done.
 
 ## Install
 
@@ -35,9 +35,22 @@ Servers that require a login aren't supported yet.
 If the server is slow to respond, raise the 30-second limit by putting
 `--timeout 120` right after `list`.
 
+### Generate test cases
+
+ToolGrade can ask an OpenAI model to write one test case per tool. Copy
+`.env.example` to `.env`, add your API key, and run:
+
+```
+toolgrade generate --out cases.yaml python tests/servers/demo.py
+```
+
+This makes one paid API call per tool and sends OpenAI each tool's name,
+description, and schema. Cases that don't fit the schema are skipped. Read the
+rest before relying on them: a case can fit the schema and still be a poor test.
+
 ### Check test cases
 
-Test cases live in a YAML file you write by hand:
+Test cases live in a YAML file that you can edit or write by hand:
 
 ```yaml
 - intent: What is 5 plus 4?
