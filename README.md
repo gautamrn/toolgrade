@@ -56,7 +56,7 @@ pass valid arguments, and recover when a call fails?
 ## Roadmap
 
 - [x] Phase 0: Package skeleton and CLI
-- [ ] Phase 1: Connect to servers and list their tools
+- [x] Phase 1: Connect to servers and list their tools
 - [ ] Phase 2: Generate test cases from schemas
 - [ ] Phase 3: Agent run loop and traces
 - [ ] Phase 4: Scoring and judge calibration
