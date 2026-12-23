@@ -2,8 +2,9 @@
 
 Grade how well AI agents can actually use your MCP server, in your own CI.
 
-**Status: building in public.** The CLI installs and prints its version. It
-can't grade a server yet; the roadmap below shows what's done.
+**Status: building in public.** The CLI can start a local MCP server over stdio
+and list its tools. It can't grade a server yet; the roadmap below shows what's
+done.
 
 ## Install
 
@@ -13,6 +14,18 @@ Requires Python 3.10 or newer. From a clone of this repo:
 pip install -e .
 toolgrade --version
 ```
+
+## Usage
+
+List a server's tools by passing the command that starts it. This example needs
+Node.js:
+
+```
+toolgrade list npx -y @modelcontextprotocol/server-everything
+```
+
+ToolGrade runs that command on your machine with no sandbox, so only use it
+with servers you trust.
 
 ## Why
 
