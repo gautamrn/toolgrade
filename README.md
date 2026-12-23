@@ -1,0 +1,36 @@
+# ToolGrade
+
+Grade how well AI agents can actually use your MCP server, in your own CI.
+
+**Status: building in public.** There is nothing to install yet. The roadmap
+below shows what works and what doesn't.
+
+## Why
+
+Existing benchmarks rank models. ToolGrade is meant to grade the server: given
+your tool names, descriptions, and schemas, does an agent pick the right tool,
+pass valid arguments, and recover when a call fails?
+
+## Planned design
+
+1. **Discover:** connect to an MCP server and list its tools.
+2. **Generate:** turn tool schemas into editable YAML test cases.
+3. **Run:** give a model the cases and record every tool call in a trace.
+4. **Score:** apply deterministic checks first, and use an LLM judge only for
+   what can't be checked exactly.
+5. **Report:** post the grade on the pull request and fail CI on regression.
+
+## Roadmap
+
+- [ ] Phase 0: Package skeleton and CLI
+- [ ] Phase 1: Connect to servers and list their tools
+- [ ] Phase 2: Generate test cases from schemas
+- [ ] Phase 3: Agent run loop and traces
+- [ ] Phase 4: Scoring and judge calibration
+- [ ] Phase 5: Fault injection
+- [ ] Phase 6: Reports and GitHub Action
+- [ ] Phase 7: Public leaderboard
+
+## License
+
+[MIT](LICENSE)
