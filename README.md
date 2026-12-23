@@ -1,95 +1,126 @@
 # ToolGrade
 
-Grade how well AI agents can actually use your MCP server, in your own CI.
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 
-**Status: building in public.** The CLI can connect to an MCP server, local or
-remote, show a table of its tools, and generate and check test cases for them.
-It can't grade a server yet; the roadmap below shows what's done.
+Test cases for MCP servers, generated from their tool schemas.
+
+Most benchmarks rank models. ToolGrade is being built to grade the server: given
+its tool names, descriptions, and schemas, can an AI agent pick the right tool,
+pass valid arguments, and recover when a call fails?
+
+Today it lists a server's tools, writes test cases for them, and checks those
+cases against the server's schemas. Running the cases with a model comes next.
+
+```mermaid
+flowchart LR
+    list[List tools] --> generate[Generate cases] --> check[Check cases]
+    check -.-> run[Run with a model] -.-> score[Score] -.-> report[Report in CI]
+```
+
+Dashed steps aren't built yet. See the [roadmap](#roadmap).
 
 ## Install
 
-Requires Python 3.11 or newer. From a clone of this repo:
+ToolGrade needs Python 3.11 or newer.
 
-```
+```sh
+git clone https://github.com/gautamrn/toolgrade.git
+cd toolgrade
 pip install -e .
-toolgrade --version
 ```
 
 ## Usage
 
-Show a server's tools, with their required arguments and descriptions, by
-passing the command that starts it. This example needs Node.js:
+### List a server's tools
 
-```
-toolgrade list npx -y @modelcontextprotocol/server-everything
-```
+Pass the URL of a server that uses streamable HTTP:
 
-Or pass the URL of a server that is already running over streamable HTTP:
-
-```
+```sh
 toolgrade list https://learn.microsoft.com/api/mcp
 ```
 
-Servers that require a login aren't supported yet.
+```text
+TOOL                          REQUIRED ARGS  DESCRIPTION
+microsoft_docs_search         -              Search official Microsoft/Azure...
+microsoft_docs_fetch          url            Fetch and convert a Microsoft...
+microsoft_code_sample_search  query          Search for code snippets and...
+```
 
-If the server is slow to respond, raise the 30-second limit by putting
-`--timeout 120` right after `list`.
+Or pass the command that starts a local server. This one needs Node.js:
+
+```sh
+toolgrade list npx -y @modelcontextprotocol/server-filesystem .
+```
 
 ### Generate test cases
 
-ToolGrade reads the server's schemas to decide which cases it needs, then asks an
-OpenAI model to word them:
+Copy `.env.example` to `.env`, add your OpenAI API key, and run:
+
+```sh
+toolgrade generate --out cases.yaml npx -y @modelcontextprotocol/server-filesystem .
+```
+
+ToolGrade reads the schemas to decide which cases to write, and a model words the
+requests. Two cases from the filesystem server:
+
+```yaml
+- kind: normal
+  intent: Could you move `reports/2024/summary.txt` to `archive/summary-2024.txt`?
+  expected_tool: move_file
+  arguments:
+    source: reports/2024/summary.txt
+    destination: archive/summary-2024.txt
+
+- kind: no_tool
+  intent: Please compress the entire `project` folder, including its subfolders, into
+    a ZIP archive named `project-backup.zip` in the parent directory.
+```
+
+There are four kinds of case:
 
 | Kind | What it tests |
 |---|---|
-| `normal` | One ordinary request per tool |
+| `normal` | An ordinary request for one tool |
 | `boundary` | A number at its exact `minimum` or `maximum` |
-| `missing_info` | The user leaves out a required value, so the agent should ask |
-| `no_tool` | No tool can do what the user wants, so the agent shouldn't call one |
+| `missing_info` | A required value is left out, so the agent should ask for it |
+| `no_tool` | No tool can do the job, so the agent shouldn't call one |
 
-Tools whose descriptions say they're deprecated get no cases of their own, and
-generated cases don't accept them as a right answer.
+Each case is one paid API call, and OpenAI receives every tool's name, description,
+and schema. Cases that don't fit the schema are skipped, and so are tools whose
+descriptions say they're deprecated.
 
-Copy `.env.example` to `.env`, add your API key, and run:
-
-```
-toolgrade generate --out cases.yaml python tests/servers/demo.py
-```
-
-This makes one paid API call per case and sends OpenAI every tool's name,
-description, and schema. Cases that don't fit the schema are skipped.
-
-Read the rest before relying on them: a case can fit the schema and still be a
-poor test. ToolGrade prints a `review` line when a request never states a value
-that the answer expects. Some of those are fine, such as "Markdown files" becoming
-`*.md`. It also prints one for every `no_tool` case, because code can't prove that
-no tool would work.
+Read the cases before you rely on them. ToolGrade prints a `review` line for the
+ones most likely to need a fix, such as a request that never states a value the
+answer expects.
 
 ### Check test cases
 
-Test cases live in a YAML file that you can edit or write by hand:
+After you edit cases, or write your own, check them against the server:
 
-```yaml
-- intent: What is 5 plus 4?
-  expected_tool: add
-  arguments:
-    a: 5
-    b: 4
+```sh
+toolgrade check tests/cases/demo.yaml python tests/servers/demo.py
 ```
 
-If two tools are equally right for a request, list the others so an agent isn't
-marked wrong for picking one of them:
-
-```yaml
-- intent: Find the customer whose email is sam@example.com.
-  expected_tool: find_customer
-  arguments:
-    email: sam@example.com
-  also_accept:
-    - search_customers
+```text
+2 cases checked, 0 problems found
 ```
 
-To test that an agent asks instead of guessing, mark what the user left out:
+This catches unknown tools, wrong argument names, and values that don't fit the
+schema. It exits with code 1 if it finds a problem.
+
+## Case format
+
+| Field | Meaning |
+|---|---|
+| `kind` | One of the four kinds above; `normal` if left out |
+| `intent` | What the user asks for |
+| `expected_tool` | The tool the agent should call |
+| `arguments` | The arguments it should pass |
+| `also_accept` | Other tools that would be equally right |
+| `missing` | Required arguments that the user left out |
+
+A `no_tool` case has only `kind` and `intent`. A `missing_info` case looks like this:
 
 ```yaml
 - kind: missing_info
@@ -100,52 +131,32 @@ To test that an agent asks instead of guessing, mark what the user left out:
     - name
 ```
 
-To test that an agent admits it can't help, describe something no tool can do:
+## Limitations
 
-```yaml
-- kind: no_tool
-  intent: Delete old.txt.
-```
-
-Check them against a server's real tools and schemas:
-
-```
-toolgrade check tests/cases/demo.yaml python tests/servers/demo.py
-```
-
-This catches unknown tools, wrong argument names, and values that don't fit the
-schema. ToolGrade can't run the cases against a model yet.
-
-### Safety
-
-When you pass a command, ToolGrade runs it on your machine with no sandbox, so
-only use it with servers you trust.
-
-## Why
-
-Existing benchmarks rank models. ToolGrade is meant to grade the server: given
-your tool names, descriptions, and schemas, does an agent pick the right tool,
-pass valid arguments, and recover when a call fails?
-
-## Planned design
-
-1. **Discover:** connect to an MCP server and list its tools.
-2. **Generate:** turn tool schemas into editable YAML test cases.
-3. **Run:** give a model the cases and record every tool call in a trace.
-4. **Score:** apply deterministic checks first, and use an LLM judge only for
-   what can't be checked exactly.
-5. **Report:** post the grade on the pull request and fail CI on regression.
+- Local servers run on your machine with no sandbox, so only use ones you trust.
+- Servers that require a login aren't supported.
+- Only OpenAI models can write cases. Choose one with `--model`.
+- Servers have 30 seconds to respond. For slow ones, put `--timeout 120` right after
+  the command name, as in `toolgrade list --timeout 120 ...`.
 
 ## Roadmap
 
-- [x] Phase 0: Package skeleton and CLI
-- [x] Phase 1: Connect to servers and list their tools
-- [x] Phase 2: Generate test cases from schemas
-- [ ] Phase 3: Agent run loop and traces
-- [ ] Phase 4: Scoring and judge calibration
-- [ ] Phase 5: Fault injection
-- [ ] Phase 6: Reports and GitHub Action
-- [ ] Phase 7: Public leaderboard
+- [x] Connect to local and remote servers and list their tools
+- [x] Generate and check test cases
+- [ ] Run cases with a model and record every tool call
+- [ ] Score the results, using an LLM judge only for what code can't check
+- [ ] Inject faults to test how agents recover from failed calls
+- [ ] Post grades on pull requests with a GitHub Action
+- [ ] Publish a leaderboard of public servers
+
+## Development
+
+```sh
+pip install -e ".[dev]"
+pytest
+```
+
+The tests don't need an API key.
 
 ## License
 
