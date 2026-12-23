@@ -2,9 +2,9 @@
 
 Grade how well AI agents can actually use your MCP server, in your own CI.
 
-**Status: building in public.** The CLI can start a local MCP server over stdio
-and show a table of its tools. It can't grade a server yet; the roadmap below shows what's
-done.
+**Status: building in public.** The CLI can connect to an MCP server, local or
+remote, and show a table of its tools. It can't grade a server yet; the roadmap
+below shows what's done.
 
 ## Install
 
@@ -24,11 +24,19 @@ passing the command that starts it. This example needs Node.js:
 toolgrade list npx -y @modelcontextprotocol/server-everything
 ```
 
-If the server is slow to start, raise the 30-second limit by putting
+Or pass the URL of a server that is already running over streamable HTTP:
+
+```
+toolgrade list https://learn.microsoft.com/api/mcp
+```
+
+Servers that require a login aren't supported yet.
+
+If the server is slow to respond, raise the 30-second limit by putting
 `--timeout 120` right after `list`.
 
-ToolGrade runs that command on your machine with no sandbox, so only use it
-with servers you trust.
+When you pass a command, ToolGrade runs it on your machine with no sandbox, so
+only use it with servers you trust.
 
 ## Why
 

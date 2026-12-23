@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from mcp import StdioServerParameters
 
 from toolgrade import __version__
-from toolgrade.connect import DEFAULT_TIMEOUT, ConnectError, fetch_tools
+from toolgrade.connect import DEFAULT_TIMEOUT, ConnectError, Server, fetch_tools
 from toolgrade.introspect import build_catalog, format_catalog
 
 
@@ -33,7 +33,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TIMEOUT,
         help="seconds to wait for the server (default: %(default)g)",
     )
-    list_parser.add_argument("program", help="program that starts the server")
+    list_parser.add_argument(
+        "server", help="URL of the server, or the program that starts it"
+    )
     list_parser.add_argument(
         "args",
         nargs=argparse.REMAINDER,
@@ -42,10 +44,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def list_tools(options: argparse.Namespace) -> int:
-    server = StdioServerParameters(command=options.program, args=options.args)
+def list_tools(server: Server, timeout: float) -> int:
     try:
-        tools = asyncio.run(fetch_tools(server, options.timeout))
+        tools = asyncio.run(fetch_tools(server, timeout))
     except ConnectError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -63,7 +64,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     options = parser.parse_args(argv)
 
     if options.command == "list":
-        return list_tools(options)
+        server: Server
+        if options.server.startswith(("http://", "https://")):
+            if options.args:
+                parser.error("put options such as --timeout before the URL")
+            server = options.server
+        else:
+            server = StdioServerParameters(command=options.server, args=options.args)
+        return list_tools(server, options.timeout)
 
     parser.print_help()
     return 0

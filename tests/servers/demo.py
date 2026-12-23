@@ -1,4 +1,6 @@
-"""A minimal MCP server for tests."""
+"""A minimal MCP server for tests: stdio by default, HTTP if given a port."""
+
+import sys
 
 from mcp.server.mcpserver import MCPServer
 
@@ -18,4 +20,7 @@ def greet(name: str) -> str:
 
 
 if __name__ == "__main__":
-    server.run("stdio")
+    if len(sys.argv) > 1:
+        server.run("streamable-http", port=int(sys.argv[1]))
+    else:
+        server.run("stdio")
