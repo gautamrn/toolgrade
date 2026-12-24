@@ -45,6 +45,24 @@ def test_saved_runs_are_graded_and_failed_runs_skipped(tmp_path):
     assert "Failed runs skipped: 1" in lines
 
 
+def test_cases_whose_result_changed_between_repeats_are_listed(tmp_path):
+    right = ("move_file", {"source": "a.txt"})
+    save(tmp_path, MOVE, 1, [right], repeat=1)
+    save(tmp_path, MOVE, 1, [right], repeat=2)
+    save(tmp_path, MOVE, 2, [right], repeat=1)
+    save(tmp_path, MOVE, 2, [("write_file", {})], repeat=2)
+
+    lines = format_scores(load_traces(tmp_path)).splitlines()
+
+    assert lines[-1] == "Changed between repeats: case 2 (tool, arguments)"
+
+
+def test_repeats_are_only_mentioned_when_there_were_some(tmp_path):
+    save(tmp_path, MOVE, 1, [("move_file", {"source": "a.txt"})])
+
+    assert "repeats" not in format_scores(load_traces(tmp_path))
+
+
 def test_traces_are_read_in_case_order_even_past_nine_repeats(tmp_path):
     for repeat in (2, 10, 1):
         save(tmp_path, MOVE, 1, [("move_file", {})], repeat=repeat)

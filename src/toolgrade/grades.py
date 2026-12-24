@@ -44,6 +44,7 @@ def format_scores(
     header = ["CASE", "RUN", "KIND", *(name.upper() for name in dimensions)]
     rows = [header]
     totals = {name: Counter[bool | None]() for name in dimensions}
+    by_case: dict[int, list[dict[str, bool | None]]] = {}
     skipped = 0
     for trace in traces:
         number, repeat = str(trace["case_number"]), str(trace["repeat"])
@@ -59,6 +60,7 @@ def format_scores(
             scores["grounded"] = grounded.get(name)
         for name, result in scores.items():
             totals[name][result] += 1
+        by_case.setdefault(trace["case_number"], []).append(scores)
         rows.append([*start, *(MARKS[result] for result in scores.values())])
 
     lines = _align(rows, len(header))
@@ -69,7 +71,25 @@ def format_scores(
         lines.append(f"{name.capitalize()}: {share if graded else '-'}")
     if skipped:
         lines.append(f"Failed runs skipped: {skipped}")
+    if any(len(runs) > 1 for runs in by_case.values()):
+        lines.append(f"Changed between repeats: {_changed(by_case, dimensions)}")
     return "\n".join(lines)
+
+
+def _changed(
+    by_case: dict[int, list[dict[str, bool | None]]], dimensions: Sequence[str]
+) -> str:
+    """List the cases whose result differed between repeats, and where.
+
+    An average would hide these, but a case that passes only sometimes can't be
+    relied on.
+    """
+    changed = []
+    for number, runs in by_case.items():
+        names = [name for name in dimensions if len({run[name] for run in runs}) > 1]
+        if names:
+            changed.append(f"case {number} ({', '.join(names)})")
+    return ", ".join(changed) or "none"
 
 
 def _align(rows: Sequence[Sequence[str]], columns: int) -> list[str]:

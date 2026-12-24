@@ -90,7 +90,8 @@ toolgrade calibrate labels.yaml
   so don't use private ones.
 - **To study one case,** add `--case 26` to see its calls and results in full.
 - **`score` skips runs that crashed,** since a dead server isn't the model's mistake.
-  Full and relative paths to the same file count as the same argument.
+  Full and relative paths to the same file count as the same argument. With
+  `--repeat`, it lists the cases whose result changed between attempts.
 - **The judge can be wrong.** It never sees the answer key, and it uses a different
   model from the one tested. Its verdicts are saved next to the traces, so scoring
   again is free. In the run above, it accepted "Restored" as backed by the calls.
@@ -146,7 +147,7 @@ A `no_tool` case has only `kind` and `intent`.
 - [x] List the tools of local and remote servers
 - [x] Generate and check test cases
 - [x] Run cases with a model, and record every call
-- [ ] Score the results, using an LLM judge only for what code can't check
+- [x] Score the results, using an LLM judge only for what code can't check
 - [ ] Inject faults to test how agents recover from failed calls
 - [ ] Post grades on pull requests with a GitHub Action
 - [ ] Review generated cases automatically, so a person only reads the doubtful ones
