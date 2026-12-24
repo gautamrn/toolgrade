@@ -76,6 +76,10 @@ toolgrade score traces/20261224-144557
 
 # Also ask a judge whether each answer is backed by the tool results
 toolgrade score --judge traces/20261224-144557
+
+# Label runs yourself, without seeing the judge's verdicts, then compare
+toolgrade label --out labels.yaml traces/20261224-144557
+toolgrade calibrate labels.yaml
 ```
 
 - **Read the cases before you rely on them.** `review` lines point out the doubtful ones.
@@ -90,6 +94,9 @@ toolgrade score --judge traces/20261224-144557
 - **The judge can be wrong.** It never sees the answer key, and it uses a different
   model from the one tested. Its verdicts are saved next to the traces, so scoring
   again is free. In the run above, it accepted "Restored" as backed by the calls.
+  `calibrate` shows how often it agrees with your labels, with a 95% interval,
+  kappa (agreement beyond chance), and how many unbacked answers it caught. Its
+  numbers mean little until you have labeled about 100 runs.
 
 ## Test cases
 

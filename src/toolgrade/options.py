@@ -109,6 +109,26 @@ def build_parser() -> argparse.ArgumentParser:
     score_parser.add_argument(
         "traces", type=Path, help="folder of traces from one run command"
     )
+
+    label_parser = commands.add_parser(
+        "label", help="say yourself whether answers are backed, to check the judge"
+    )
+    label_parser.add_argument(
+        "--out", type=Path, required=True, help="YAML file to add your labels to"
+    )
+    label_parser.add_argument(
+        "traces", type=Path, help="folder of traces from one run command"
+    )
+
+    calibrate_parser = commands.add_parser(
+        "calibrate", help="measure how often the judge agrees with your labels"
+    )
+    calibrate_parser.add_argument(
+        "--judge-model",
+        default=DEFAULT_JUDGE_MODEL,
+        help="OpenAI model whose verdicts to check (default: %(default)s)",
+    )
+    calibrate_parser.add_argument("labels", type=Path, help="YAML file of labels")
     return parser
 
 

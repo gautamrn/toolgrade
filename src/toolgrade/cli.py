@@ -13,12 +13,14 @@ from dotenv import load_dotenv
 from mcp import StdioServerParameters, Tool
 
 from toolgrade.batch import Budget, BudgetError, Job, plan_jobs, run_batch
+from toolgrade.calibrate import format_calibration, pair_labels
 from toolgrade.cases import Case, CaseError, find_problems, load_cases, save_cases
 from toolgrade.connect import ConnectError, Server, fetch_tools
 from toolgrade.generate import GenerateError, generate_cases, openai_case_writer
 from toolgrade.grades import ScoreError, format_scores, load_traces
 from toolgrade.introspect import build_catalog, format_catalog, is_deprecated
 from toolgrade.judge import judge_runs, openai_judge
+from toolgrade.labels import label_runs, load_labels
 from toolgrade.models import Model, ModelError, openai_model
 from toolgrade.options import build_parser
 from toolgrade.plans import plan_cases
@@ -161,6 +163,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if options.command == "score":
             return score_runs(options)
+        if options.command == "label":
+            label_runs(options.traces, options.out)
+            return 0
+        if options.command == "calibrate":
+            model = options.judge_model
+            pairs, unjudged = pair_labels(load_labels(options.labels), model)
+            print(format_calibration(pairs, unjudged, model))
+            return 0
 
         server: Server
         if options.server.startswith(("http://", "https://")):
