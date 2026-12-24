@@ -1,5 +1,6 @@
 # ToolGrade
 
+[![Tests](https://github.com/gautamrn/toolgrade/actions/workflows/tests.yml/badge.svg)](https://github.com/gautamrn/toolgrade/actions/workflows/tests.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-555555)](LICENSE)
 
@@ -156,7 +157,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
-The tests don't need an API key.
+The tests don't need an API key. GitHub runs them on every pull request and every
+push to `main`.
 
 ## License
 
