@@ -1,6 +1,8 @@
 """Connect to MCP servers."""
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 import httpx2
@@ -19,14 +21,34 @@ class ConnectError(Exception):
 
 
 async def fetch_tools(server: Server, timeout: float = DEFAULT_TIMEOUT) -> list[Tool]:
-    """Connect to a server and return every tool it lists.
+    """Connect to a server and return every tool it lists."""
+    async with connect(server, timeout) as (_, tools):
+        return tools
 
-    Raises ConnectError if the server is broken or takes over `timeout` seconds.
+
+@asynccontextmanager
+async def connect(
+    server: Server, timeout: float = DEFAULT_TIMEOUT
+) -> AsyncIterator[tuple[Client, list[Tool]]]:
+    """Connect to a server, and give a client for it and every tool it lists.
+
+    Raises ConnectError if the server is broken or takes over `timeout` seconds to
+    connect. The time spent using the client afterwards doesn't count.
     """
     name = _display_name(server)
+    caller_error: Exception | None = None
     try:
-        async with asyncio.timeout(timeout):
-            return await _list_all_tools(server)
+        async with (
+            asyncio.timeout(timeout) as limit,
+            Client(server, validate_tool_results=False) as client,
+        ):
+            tools = await _list_all_tools(client)
+            limit.reschedule(None)
+            try:
+                yield client, tools
+            # The client would wrap this in a group, so raise it once that's closed.
+            except Exception as error:
+                caller_error = error
     # TimeoutError is a kind of OSError, so it has to be caught first.
     except TimeoutError as error:
         raise ConnectError(f"'{name}' did not respond within {timeout:g}s") from error
@@ -40,19 +62,19 @@ async def fetch_tools(server: Server, timeout: float = DEFAULT_TIMEOUT) -> list[
             raise
         reason = _first_error(group)
         raise ConnectError(f"MCP connection to '{name}' failed: {reason}") from group
+    if caller_error is not None:
+        raise caller_error
 
 
-async def _list_all_tools(server: Server) -> list[Tool]:
+async def _list_all_tools(client: Client) -> list[Tool]:
     tools: list[Tool] = []
     cursor: str | None = None
-
-    async with Client(server) as client:
-        while True:
-            page = await client.list_tools(cursor=cursor)
-            tools.extend(page.tools)
-            if page.next_cursor is None:
-                return tools
-            cursor = page.next_cursor
+    while True:
+        page = await client.list_tools(cursor=cursor)
+        tools.extend(page.tools)
+        if page.next_cursor is None:
+            return tools
+        cursor = page.next_cursor
 
 
 def _display_name(server: Server) -> str:

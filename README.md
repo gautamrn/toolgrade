@@ -10,13 +10,13 @@ Most benchmarks rank models. ToolGrade is being built to grade the server: given
 its tool names, descriptions, and schemas, can an AI agent pick the right tool,
 pass valid arguments, and recover when a call fails?
 
-Today it lists a server's tools, writes test cases for them, and checks those
-cases against the server's schemas. Running the cases with a model comes next.
+Today it lists a server's tools, writes and checks test cases for them, and lets a
+model attempt one case at a time. It doesn't score the attempts yet.
 
 ```mermaid
 flowchart LR
     list[List tools] --> generate[Generate cases] --> check[Check cases]
-    check -.-> run[Run with a model] -.-> score[Score] -.-> report[Report in CI]
+    check --> run[Run with a model] -.-> score[Score] -.-> report[Report in CI]
 ```
 
 Dashed steps aren't built yet. See the [roadmap](#roadmap).
@@ -119,6 +119,32 @@ toolgrade check tests/cases/demo.yaml python tests/servers/demo.py
 This catches unknown tools, wrong argument names, and values that don't fit the
 schema. It exits with code 1 if it finds a problem.
 
+### Run a test case
+
+Let a model attempt one case, using the server's real tools:
+
+```sh
+toolgrade run --case 3 --files examples/filesystem cases.yaml npx -y @modelcontextprotocol/server-filesystem .
+```
+
+```text
+Case 3 (normal): Could you look at the image images/signups.png and tell me what's shown in it?
+
+1. read_media_file {"path":"images/signups.png"}
+     [1 image]
+
+Answer: The image shows a simple bar chart with three blue bars of increasing height on a horizontal baseline. There are no labels, numbers, or title.
+
+Tool calls: 1
+```
+
+The model sees the request and the tools, but not the expected answer. It gets up to 10
+rounds, and each one is a paid API call. Tool results are sent to OpenAI.
+
+`--files` starts the server inside a temporary copy of the folder, so your originals
+stay as they are. Without it, the model's calls act on whatever the server can reach.
+Because the server starts in the copy, use full paths to any scripts in its command.
+
 ## Case format
 
 | Field | Meaning |
@@ -145,7 +171,7 @@ A `no_tool` case has only `kind` and `intent`. A `missing_info` case looks like 
 
 - Local servers run on your machine with no sandbox, so only use ones you trust.
 - Servers that require a login aren't supported.
-- Only OpenAI models can write cases. Choose one with `--model`.
+- Only OpenAI models can write or attempt cases. Choose one with `--model`.
 - Servers have 30 seconds to respond. For slow ones, put `--timeout 120` right after
   the command name, as in `toolgrade list --timeout 120 ...`.
 
@@ -157,6 +183,7 @@ A `no_tool` case has only `kind` and `intent`. A `missing_info` case looks like 
 - [ ] Score the results, using an LLM judge only for what code can't check
 - [ ] Inject faults to test how agents recover from failed calls
 - [ ] Post grades on pull requests with a GitHub Action
+- [ ] Review generated cases automatically, so a person only reads the doubtful ones
 - [ ] Publish a leaderboard of public servers
 
 ## Development

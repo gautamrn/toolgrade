@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from dotenv import load_dotenv
-from mcp import StdioServerParameters
+from mcp import StdioServerParameters, Tool
 
 from toolgrade import __version__
 from toolgrade.cases import Case, CaseError, find_problems, load_cases, save_cases
@@ -21,9 +21,14 @@ from toolgrade.generate import (
     openai_case_writer,
 )
 from toolgrade.introspect import build_catalog, format_catalog, is_deprecated
+from toolgrade.models import Model, ModelError, openai_model
 from toolgrade.plans import plan_cases
 from toolgrade.review import review_hints
+from toolgrade.run import format_run, run_request
 from toolgrade.sandbox import SandboxError, describe_files
+
+# Problems to report in one line instead of a traceback.
+ERRORS = (CaseError, ConnectError, GenerateError, ModelError, SandboxError)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -65,6 +70,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="folder the cases should be about; its contents are sent to OpenAI",
     )
     _add_server_arguments(generate_parser)
+
+    run_parser = commands.add_parser("run", help="let a model attempt a test case")
+    run_parser.add_argument(
+        "--case", type=int, required=True, help="number of the case, starting at 1"
+    )
+    run_parser.add_argument(
+        "--model",
+        default=DEFAULT_MODEL,
+        help="OpenAI model to test (default: %(default)s)",
+    )
+    run_parser.add_argument(
+        "--files",
+        type=Path,
+        metavar="FOLDER",
+        help="start the server in a temporary copy of this folder",
+    )
+    run_parser.add_argument("cases", type=Path, help="YAML file of test cases")
+    _add_server_arguments(run_parser)
     return parser
 
 
@@ -135,9 +158,32 @@ def write_cases(
     return 0
 
 
+def run_case(options: argparse.Namespace, server: Server) -> int:
+    cases = load_cases(options.cases)
+    number = options.case
+    if not 1 <= number <= len(cases):
+        raise CaseError(f"there is no case {number}; the file has {len(cases)}")
+    case = cases[number - 1]
+    load_dotenv(".env")
+    print(f"Case {number} ({case.kind}): {case.intent}\n", flush=True)
+
+    def start_model(tools: Sequence[Tool]) -> Model:
+        return openai_model(options.model, tools)
+
+    # Only the request is passed on, so the model can't see the expected answer.
+    attempt = run_request(
+        case.intent, server, options.files, start_model, options.timeout
+    )
+    print(format_run(asyncio.run(attempt)))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     # The MCP SDK logs a full traceback for each bad line a server prints.
     logging.getLogger("mcp").addHandler(logging.NullHandler())
+
+    # Models write characters that some Windows terminals can't show.
+    sys.stdout.reconfigure(errors="replace")
 
     parser = build_parser()
     options = parser.parse_args(argv)
@@ -160,7 +206,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return write_cases(
                 options.out, options.model, options.files, server, options.timeout
             )
+        if options.command == "run":
+            return run_case(options, server)
         return list_tools(server, options.timeout)
-    except (CaseError, ConnectError, GenerateError, SandboxError) as error:
+    except ERRORS as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
