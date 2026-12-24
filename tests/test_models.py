@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from mcp import Tool
 
-from toolgrade.models import ModelError, Reply, ToolCall, ToolResult, openai_model
+from toolgrade.models import ModelError, ToolCall, ToolResult, openai_model
 
 LOOK = Tool(name="look", description="See a photo.", input_schema={"type": "object"})
 
@@ -25,8 +25,15 @@ def openai(monkeypatch):
     return fake
 
 
-def response(*output, text="", status="completed"):
-    return SimpleNamespace(output=list(output), output_text=text, status=status)
+def response(*output, text="", status="completed", tokens=(0, 0, 0, 0)):
+    total, cached, written, output_tokens = tokens
+    details = SimpleNamespace(cached_tokens=cached, cache_write_tokens=written)
+    usage = SimpleNamespace(
+        input_tokens=total, input_tokens_details=details, output_tokens=output_tokens
+    )
+    return SimpleNamespace(
+        output=list(output), output_text=text, status=status, usage=usage
+    )
 
 
 def test_a_conversation_keeps_its_history_and_sends_images(openai):
@@ -43,8 +50,8 @@ def test_a_conversation_keeps_its_history_and_sends_images(openai):
 
     first, second = asyncio.run(talk())
 
-    assert first == Reply("", (ToolCall("id-1", "look", "{}"),))
-    assert second == Reply("A cat.")
+    assert first.calls == (ToolCall("id-1", "look", "{}"),)
+    assert (second.text, second.calls) == ("A cat.", ())
     assert openai.tools[0]["name"] == "look"
     question, call, result = openai.inputs[1]
     assert question == {"role": "user", "content": "What is in the photo?"}
@@ -58,3 +65,22 @@ def test_a_cut_off_reply_is_reported(openai):
 
     with pytest.raises(ModelError, match="the model's reply was incomplete"):
         asyncio.run(openai_model("some-model", [LOOK])("Hi"))
+
+
+@pytest.mark.parametrize(
+    ("model", "tokens", "cost"),
+    [
+        # 700 new at $0.10, 200 cached at $0.01, 100 saved at $0.125, 50 out at $0.50.
+        ("gpt-6-luna", (1000, 200, 100, 50), 0.0001095),
+        # 300,000 at $0.20, then 1,000 out at $0.75.
+        ("gpt-6-luna", (300_000, 0, 0, 1000), 0.06075),
+        ("a-new-model", (1000, 0, 0, 50), None),
+    ],
+)
+def test_the_cost_follows_the_price_list(openai, model, tokens, cost):
+    openai.responses = [response(text="Hi", tokens=tokens)]
+
+    reply = asyncio.run(openai_model(model, [LOOK])("Hi"))
+
+    assert reply.usage.input_tokens == tokens[0]
+    assert reply.usage.cost == (cost if cost is None else pytest.approx(cost))

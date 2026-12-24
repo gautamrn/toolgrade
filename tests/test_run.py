@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sys
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from toolgrade.cli import main
 from toolgrade.connect import ConnectError
 from toolgrade.models import Reply, ToolCall, ToolResult
 from toolgrade.run import MAX_ROUNDS, run_request
+from toolgrade.trace import Run
 
 SERVERS = Path(__file__).parent / "servers"
 DEMO = StdioServerParameters(command=sys.executable, args=[str(SERVERS / "demo.py")])
@@ -32,7 +34,11 @@ def call(name, arguments):
 
 
 def run(model, server=DEMO):
-    return asyncio.run(run_request("Greet Priya.", server, None, lambda _: model, 30))
+    record = Run()
+    asyncio.run(
+        run_request("Greet Priya.", server, None, lambda tools: model, 30, record)
+    )
+    return record
 
 
 def test_the_model_gets_the_request_then_each_result():
@@ -43,6 +49,8 @@ def test_the_model_gets_the_request_then_each_result():
     assert model.received == ["Greet Priya.", [ToolResult("id-1", "Hello, Priya!")]]
     assert result.answer == "I said hello."
     assert [step.call.name for step in result.steps] == ["greet"]
+    assert result.server == "demo"
+    assert [tool["name"] for tool in result.tools] == ["add", "greet"]
 
 
 @pytest.mark.parametrize(
@@ -92,6 +100,7 @@ def cases(tmp_path):
 
 
 def test_run_command_changes_only_the_copy(cases, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
     model = ScriptedModel(call("delete", '{"path": "old.txt"}'), Reply("Deleted."))
     monkeypatch.setattr("toolgrade.cli.openai_model", lambda name, tools: model)
     folder = tmp_path / "practice"
@@ -104,9 +113,28 @@ def test_run_command_changes_only_the_copy(cases, tmp_path, monkeypatch, capsys)
 
     output = capsys.readouterr().out
     assert exit_code == 0
-    assert '1. delete {"path": "old.txt"}\n     left: [\'new.txt\']' in output
+    assert '1. delete {"path": "old.txt"}' in output
+    assert "left: ['new.txt']" in output
     assert "Answer: Deleted." in output
     assert (folder / "old.txt").exists()
+    [path] = (tmp_path / "traces").glob("*.json")
+    assert f"Trace: {path.relative_to(tmp_path)}" in output
+    assert json.loads(path.read_text("utf-8"))["folder"].endswith("practice")
+
+
+def test_run_command_saves_a_run_that_fails(cases, tmp_path, monkeypatch, capsys):
+    model = ScriptedModel(call("crash", "{}"))
+    monkeypatch.setattr("toolgrade.cli.openai_model", lambda name, tools: model)
+
+    options = ["--case", "1", "--traces", str(tmp_path / "saved"), cases]
+    exit_code = main(["run", *options, FILES.command, *FILES.args])
+
+    assert exit_code == 1
+    assert "error: the server stopped during 'crash'" in capsys.readouterr().err
+    [path] = (tmp_path / "saved").glob("*.json")
+    trace = json.loads(path.read_text("utf-8"))
+    assert trace["error"] == "the server stopped during 'crash'"
+    assert trace["rounds"][0]["reply"]["calls"][0]["name"] == "crash"
 
 
 def test_run_command_rejects_a_case_that_does_not_exist(cases, capsys):

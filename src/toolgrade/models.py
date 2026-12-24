@@ -12,6 +12,17 @@ from openai import AsyncOpenAI, OpenAIError
 INSTRUCTIONS = "You are a helpful assistant."
 MAX_OUTPUT_TOKENS = 4000
 
+# Dollars per million tokens: new input, repeated (cached) input, saving input to the
+# cache, and output. From https://developers.openai.com/api/docs/pricing on 2026-12-24.
+PRICES = {
+    "gpt-6-luna": (0.10, 0.01, 0.125, 0.50),
+    "gpt-6.1-terra": (1.00, 0.05, 1.25, 5.00),
+    "gpt-6.2-sol": (2.00, 0.10, 2.50, 10.00),
+    "gpt-6.3-astra": (8.00, 0.40, 10.00, 40.00),
+}
+# A request with more input than this costs 2x for input and 1.5x for output.
+LONG_INPUT = 272_000
+
 
 class ModelError(Exception):
     """The model could not be reached or gave no usable reply."""
@@ -35,9 +46,22 @@ class ToolResult:
 
 
 @dataclass(frozen=True)
+class Usage:
+    """The tokens in one request. The input includes the cached and saved tokens."""
+
+    input_tokens: int = 0
+    cached_tokens: int = 0
+    cache_write_tokens: int = 0
+    output_tokens: int = 0
+    # In dollars, or None if we don't know the model's price.
+    cost: float | None = None
+
+
+@dataclass(frozen=True)
 class Reply:
     text: str
     calls: tuple[ToolCall, ...] = ()
+    usage: Usage = Usage()
 
 
 # Sends the user's request, or the results of the last calls, and returns the reply.
@@ -85,9 +109,29 @@ def openai_model(name: str, tools: Sequence[Tool]) -> Model:
             for item in response.output
             if item.type == "function_call"
         )
-        return Reply(response.output_text, calls)
+        return Reply(response.output_text, calls, _to_usage(name, response.usage))
 
     return send
+
+
+def _to_usage(model: str, usage: Any) -> Usage:
+    total = usage.input_tokens
+    cached = usage.input_tokens_details.cached_tokens
+    written = usage.input_tokens_details.cache_write_tokens
+    output = usage.output_tokens
+    cost = None
+    if model in PRICES:
+        new_price, cached_price, write_price, output_price = PRICES[model]
+        input_cost = (
+            (total - cached - written) * new_price
+            + cached * cached_price
+            + written * write_price
+        )
+        output_cost = output * output_price
+        if total > LONG_INPUT:
+            input_cost, output_cost = input_cost * 2, output_cost * 1.5
+        cost = (input_cost + output_cost) / 1_000_000
+    return Usage(total, cached, written, output, cost)
 
 
 def _to_openai(result: ToolResult) -> dict[str, Any]:

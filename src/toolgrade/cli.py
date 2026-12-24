@@ -11,101 +11,27 @@ from pathlib import Path
 from dotenv import load_dotenv
 from mcp import StdioServerParameters, Tool
 
-from toolgrade import __version__
 from toolgrade.cases import Case, CaseError, find_problems, load_cases, save_cases
-from toolgrade.connect import DEFAULT_TIMEOUT, ConnectError, Server, fetch_tools
-from toolgrade.generate import (
-    DEFAULT_MODEL,
-    GenerateError,
-    generate_cases,
-    openai_case_writer,
-)
+from toolgrade.connect import ConnectError, Server, fetch_tools
+from toolgrade.generate import GenerateError, generate_cases, openai_case_writer
 from toolgrade.introspect import build_catalog, format_catalog, is_deprecated
 from toolgrade.models import Model, ModelError, openai_model
+from toolgrade.options import build_parser
 from toolgrade.plans import plan_cases
 from toolgrade.review import review_hints
-from toolgrade.run import format_run, run_request
+from toolgrade.run import run_request
 from toolgrade.sandbox import SandboxError, describe_files
+from toolgrade.trace import Run, TraceError, format_run, save_trace
 
 # Problems to report in one line instead of a traceback.
-ERRORS = (CaseError, ConnectError, GenerateError, ModelError, SandboxError)
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="toolgrade",
-        description="Grade how well AI agents can use your MCP server.",
-    )
-    parser.add_argument(
-        "--version",
-        action="version",
-        version=f"%(prog)s {__version__}",
-    )
-    commands = parser.add_subparsers(dest="command")
-
-    list_parser = commands.add_parser("list", help="list a server's tools")
-    _add_server_arguments(list_parser)
-
-    check_parser = commands.add_parser(
-        "check", help="check a case file against a server's schemas"
-    )
-    check_parser.add_argument("cases", type=Path, help="YAML file of test cases")
-    _add_server_arguments(check_parser)
-
-    generate_parser = commands.add_parser(
-        "generate", help="write test cases for a server's tools"
-    )
-    generate_parser.add_argument(
-        "--out", type=Path, required=True, help="new YAML file to write"
-    )
-    generate_parser.add_argument(
-        "--model",
-        default=DEFAULT_MODEL,
-        help="OpenAI model that writes the cases (default: %(default)s)",
-    )
-    generate_parser.add_argument(
-        "--files",
-        type=Path,
-        metavar="FOLDER",
-        help="folder the cases should be about; its contents are sent to OpenAI",
-    )
-    _add_server_arguments(generate_parser)
-
-    run_parser = commands.add_parser("run", help="let a model attempt a test case")
-    run_parser.add_argument(
-        "--case", type=int, required=True, help="number of the case, starting at 1"
-    )
-    run_parser.add_argument(
-        "--model",
-        default=DEFAULT_MODEL,
-        help="OpenAI model to test (default: %(default)s)",
-    )
-    run_parser.add_argument(
-        "--files",
-        type=Path,
-        metavar="FOLDER",
-        help="start the server in a temporary copy of this folder",
-    )
-    run_parser.add_argument("cases", type=Path, help="YAML file of test cases")
-    _add_server_arguments(run_parser)
-    return parser
-
-
-def _add_server_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--timeout",
-        type=float,
-        default=DEFAULT_TIMEOUT,
-        help="seconds to wait for the server (default: %(default)g)",
-    )
-    parser.add_argument(
-        "server", help="URL of the server, or the program that starts it"
-    )
-    parser.add_argument(
-        "args",
-        nargs=argparse.REMAINDER,
-        help="arguments passed to the program",
-    )
+ERRORS = (
+    CaseError,
+    ConnectError,
+    GenerateError,
+    ModelError,
+    SandboxError,
+    TraceError,
+)
 
 
 def list_tools(server: Server, timeout: float) -> int:
@@ -171,10 +97,21 @@ def run_case(options: argparse.Namespace, server: Server) -> int:
         return openai_model(options.model, tools)
 
     # Only the request is passed on, so the model can't see the expected answer.
+    run = Run()
     attempt = run_request(
-        case.intent, server, options.files, start_model, options.timeout
+        case.intent, server, options.files, start_model, options.timeout, run
     )
-    print(format_run(asyncio.run(attempt)))
+    try:
+        asyncio.run(attempt)
+    except (*ERRORS, KeyboardInterrupt) as error:
+        run.error = str(error) or "interrupted"
+        raise
+    finally:
+        # A failed run is saved too, unless it failed before the model replied.
+        if run.rounds:
+            print(format_run(run))
+            path = save_trace(run, case, number, options.model, options.traces)
+            print(f"Trace: {path}")
     return 0
 
 
