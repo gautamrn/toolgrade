@@ -28,3 +28,7 @@ htmlcov/
 .vscode/
 .DS_Store
 Thumbs.db
+
+AGENTS.md
+teacher.md
+

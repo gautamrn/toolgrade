@@ -1,0 +1,224 @@
+- kind: normal
+  intent: Could you show me the first 12 lines of `/workspace/reports/incident-notes.txt`
+    as readable text?
+  expected_tool: read_text_file
+  arguments:
+    path: /workspace/reports/incident-notes.txt
+    head: 12
+
+- kind: missing_info
+  intent: Could you show me the complete contents of a single file as text, handling
+    any text encoding it might use?
+  expected_tool: read_text_file
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you look at the image at `/workspace/photos/garden.jpg` and tell me
+    what’s in it?
+  expected_tool: read_media_file
+  arguments:
+    path: /workspace/photos/garden.jpg
+
+- kind: missing_info
+  intent: 'Ask the user: “Can you inspect the image itself and tell me what it depicts?
+    I want you to view the actual picture, not just read its text or metadata.”'
+  expected_tool: read_media_file
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: I’m checking whether our setup instructions match the deployment notes.
+    Could you retrieve the full contents of `docs/setup.md` and `deploy/production.md`
+    together, with each file identified by its path, so I can compare them?
+  expected_tool: read_multiple_files
+  arguments:
+    paths:
+    - docs/setup.md
+    - deploy/production.md
+
+- kind: missing_info
+  intent: I need a side-by-side comparison of the two notes I have saved. Please tell
+    me the key differences between their contents.
+  expected_tool: read_multiple_files
+  arguments: {}
+  missing:
+  - paths
+
+- kind: normal
+  intent: Create a new text file with the exact contents provided.
+  expected_tool: write_file
+  arguments:
+    path: notes/meeting.txt
+    content: 'Meeting notes
+
+
+      - Review the launch checklist
+
+      - Send the revised schedule by Friday
+
+      '
+
+- kind: missing_info
+  intent: 'Could you save this as a new file?
+
+
+    Project kickoff is scheduled for Tuesday at 10:30 AM. Please bring the draft budget
+    and the updated timeline.'
+  expected_tool: write_file
+  arguments:
+    content: Project kickoff is scheduled for Tuesday at 10:30 AM. Please bring the
+      draft budget and the updated timeline.
+  missing:
+  - path
+
+- kind: normal
+  intent: 'In `notes/release.txt`, replace the exact line `Status: draft` with `Status:
+    approved`, leaving the rest of the file unchanged.'
+  expected_tool: edit_file
+  arguments:
+    path: notes/release.txt
+    edits:
+    - oldText: 'Status: draft'
+      newText: 'Status: approved'
+
+- kind: missing_info
+  intent: 'Please change the exact line `status: draft` to `status: published` in
+    the document I was working on.'
+  expected_tool: edit_file
+  arguments:
+    edits:
+    - oldText: 'status: draft'
+      newText: 'status: published'
+  missing:
+  - path
+
+- kind: normal
+  intent: Please set up the empty folder structure `project/archive/2025/q4` for me.
+    I just need those folders created, with no files added.
+  expected_tool: create_directory
+  arguments:
+    path: project/archive/2025/q4
+
+- kind: missing_info
+  intent: Please make sure the folder for my project exists.
+  expected_tool: create_directory
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Show me the immediate contents of `/workspace/quarterly-report`, labeling
+    each entry as a file or directory. I don’t need file sizes or a recursive tree.
+  expected_tool: list_directory
+  arguments:
+    path: /workspace/quarterly-report
+
+- kind: missing_info
+  intent: Could you show me a simple listing of the files and subfolders in the folder?
+    Just the immediate entries, without file sizes or a recursive tree.
+  expected_tool: list_directory
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you show me everything in `/work/reports`, including each file’s size,
+    with the largest items listed first?
+  expected_tool: list_directory_with_sizes
+  arguments:
+    path: /work/reports
+    sortBy: size
+
+- kind: missing_info
+  intent: Ask for a directory listing that includes sizes and is sorted by size, without
+    specifying which directory.
+  expected_tool: list_directory_with_sizes
+  arguments:
+    sortBy: size
+  missing:
+  - path
+
+- kind: normal
+  intent: Show me a recursive JSON tree of everything under `/workspace/quarterly-report`,
+    with each folder’s contents nested under it. Leave out anything matching `.git`
+    or `node_modules`.
+  expected_tool: directory_tree
+  arguments:
+    path: /workspace/quarterly-report
+    excludePatterns:
+    - .git
+    - node_modules
+
+- kind: missing_info
+  intent: Could you give me a recursive tree of the files and folders, excluding `**/node_modules/**`
+    and `**/.git/**`?
+  expected_tool: directory_tree
+  arguments:
+    excludePatterns:
+    - '**/node_modules/**'
+    - '**/.git/**'
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you move `reports/2024/summary.txt` to `archive/summary-2024.txt`?
+  expected_tool: move_file
+  arguments:
+    source: reports/2024/summary.txt
+    destination: archive/summary-2024.txt
+
+- kind: missing_info
+  intent: Could you move my file to `/workspace/archive/notes.txt`?
+  expected_tool: move_file
+  arguments:
+    destination: /workspace/archive/notes.txt
+  missing:
+  - source
+
+- kind: normal
+  intent: Could you find all the `.csv` files anywhere under `/home/maya/project`,
+    including in its subfolders?
+  expected_tool: search_files
+  arguments:
+    path: /home/maya/project
+    pattern: '**/*.csv'
+
+- kind: missing_info
+  intent: Could you find every file matching the pattern `**/*.md`?
+  expected_tool: search_files
+  arguments:
+    pattern: '**/*.md'
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you check the last-modified time and permissions for `reports/quarterly_summary.xlsx`
+    without opening the file?
+  expected_tool: get_file_info
+  arguments:
+    path: reports/quarterly_summary.xlsx
+
+- kind: missing_info
+  intent: Can you tell me the size, creation time, last-modified time, permissions,
+    and whether it’s a file or directory?
+  expected_tool: get_file_info
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: I’m not sure where I’m allowed to look. Could you tell me the directory
+    locations I can access, without listing or opening anything inside them?
+  expected_tool: list_allowed_directories
+  arguments: {}
+
+- kind: no_tool
+  intent: Please compress the entire `project` folder, including its subfolders, into
+    a ZIP archive named `project-backup.zip` in the parent directory.
+
+- kind: no_tool
+  intent: What did `/workspace/project/README.md` contain immediately before its most
+    recent edit?

@@ -1,0 +1,246 @@
+- kind: normal
+  intent: Please read the complete contents of `project/meeting-notes.txt` for me.
+  expected_tool: read_file
+  arguments:
+    path: project/meeting-notes.txt
+  also_accept:
+  - read_text_file
+
+- kind: missing_info
+  intent: Could you show me the complete contents of a file as plain text?
+  expected_tool: read_file
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Please show me the first 8 lines of `notes/import_log.txt`, preserving the
+    text as it’s encoded in the file.
+  expected_tool: read_text_file
+  arguments:
+    path: notes/import_log.txt
+    head: 8
+  also_accept:
+  - read_file
+
+- kind: missing_info
+  intent: Could you read my text file and show me its contents?
+  expected_tool: read_text_file
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you look at the actual image in `/home/user/Pictures/receipt-photo.jpg`
+    and tell me what it shows?
+  expected_tool: read_media_file
+  arguments:
+    path: /home/user/Pictures/receipt-photo.jpg
+
+- kind: missing_info
+  intent: Could you show me the photo itself here? I want to see the image, not read
+    text from it or get its file details.
+  expected_tool: read_media_file
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: 'I need to compare the full text of two files. Could you fetch both together
+    in one go: `notes/plan.txt` and `reports/summary.md`?'
+  expected_tool: read_multiple_files
+  arguments:
+    paths:
+    - notes/plan.txt
+    - reports/summary.md
+
+- kind: missing_info
+  intent: I need to compare the contents of three files. Could you read them together
+    so I can review them?
+  expected_tool: read_multiple_files
+  arguments: {}
+  missing:
+  - paths
+
+- kind: normal
+  intent: 'Please create a new file called `release-note.txt` in the current project
+    folder. Put exactly this text in it:
+
+
+    Release 2.4
+
+    Fixed the export timeout.
+
+    Added CSV support.'
+  expected_tool: write_file
+  arguments:
+    path: release-note.txt
+    content: 'Release 2.4
+
+      Fixed the export timeout.
+
+      Added CSV support.'
+
+- kind: missing_info
+  intent: 'Please create a brand-new plain-text file containing exactly this text:
+
+    Quarterly inventory
+
+    Items checked: 42
+
+    Items needing restock: 6'
+  expected_tool: write_file
+  arguments:
+    content: 'Quarterly inventory
+
+      Items checked: 42
+
+      Items needing restock: 6'
+  missing:
+  - path
+
+- kind: normal
+  intent: In my project’s `config/app.ini`, can you show me a preview of changing
+    the exact line `timeout = 30` to `timeout = 45`? Please don’t apply the change
+    yet, and leave everything else untouched.
+  expected_tool: edit_file
+  arguments:
+    path: config/app.ini
+    edits:
+    - oldText: timeout = 30
+      newText: timeout = 45
+    dryRun: true
+
+- kind: missing_info
+  intent: 'In the file where this line appears, change “Status: pending” to “Status:
+    approved”.'
+  expected_tool: edit_file
+  arguments:
+    edits:
+    - oldText: 'Status: pending'
+      newText: 'Status: approved'
+  missing:
+  - path
+
+- kind: normal
+  intent: Please make sure the nested folder `projects/quarterly-review/exports` exists.
+    It should be fine if any of those folders are already there.
+  expected_tool: create_directory
+  arguments:
+    path: projects/quarterly-review/exports
+
+- kind: missing_info
+  intent: Create a new folder for me to use for project files.
+  expected_tool: create_directory
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you show me the entries directly inside `/workspace/receipts`, with
+    files and folders clearly labeled? I only need the immediate contents, not a recursive
+    listing or file sizes.
+  expected_tool: list_directory
+  arguments:
+    path: /workspace/receipts
+
+- kind: missing_info
+  intent: Please show me a simple, one-level inventory of a folder, marking each entry
+    as a file or directory. Don’t include file sizes or descend into subfolders.
+  expected_tool: list_directory
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you show me everything directly inside `/workspace/project/assets`,
+    including each file or folder’s size, sorted by size?
+  expected_tool: list_directory_with_sizes
+  arguments:
+    path: /workspace/project/assets
+    sortBy: size
+
+- kind: missing_info
+  intent: Could you show me the files and folders in the relevant directory, including
+    their sizes, sorted by size?
+  expected_tool: list_directory_with_sizes
+  arguments:
+    sortBy: size
+  missing:
+  - path
+
+- kind: normal
+  intent: Show me the folder structure under /workspace/website, including all nested
+    folders and files, but leave out anything matching node_modules or .git.
+  expected_tool: directory_tree
+  arguments:
+    path: /workspace/website
+    excludePatterns:
+    - node_modules
+    - .git
+
+- kind: missing_info
+  intent: Show the recursive folder-and-file structure as a JSON tree, including empty
+    directories and entries at every level.
+  expected_tool: directory_tree
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: I saved the finalized meeting notes at /workspace/team/meeting-notes-draft.txt.
+    Please move them to /workspace/team/archive/meeting-notes.txt, keeping the file
+    intact and removing it from its old location.
+  expected_tool: move_file
+  arguments:
+    source: /workspace/team/meeting-notes-draft.txt
+    destination: /workspace/team/archive/meeting-notes.txt
+
+- kind: missing_info
+  intent: Please move the spreadsheet to /workspace/archive/q3.xlsx.
+  expected_tool: move_file
+  arguments:
+    destination: /workspace/archive/q3.xlsx
+  missing:
+  - source
+
+- kind: normal
+  intent: Could you find all the Markdown files anywhere under /workspace/handbook,
+    skipping anything inside a folder named archive? I just need the paths of the
+    matching files.
+  expected_tool: search_files
+  arguments:
+    path: /workspace/handbook
+    pattern: '**/*.md'
+    excludePatterns:
+    - '**/archive/**'
+
+- kind: missing_info
+  intent: Could you find every CSV file, including ones in nested folders?
+  expected_tool: search_files
+  arguments:
+    pattern: '**/*.csv'
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you check the metadata for `/work/reports/quarterly-summary.pdf`?
+    I need its size, creation and last-modified times, permissions, and whether it’s
+    a file or directory—please don’t open its contents.
+  expected_tool: get_file_info
+  arguments:
+    path: /work/reports/quarterly-summary.pdf
+
+- kind: missing_info
+  intent: Could you tell me the item's size, creation and last-modified times, permissions,
+    and whether it's a file or directory?
+  expected_tool: get_file_info
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: I’m not sure which folders you’re able to access. Could you tell me the
+    directories you’re allowed to work in?
+  expected_tool: list_allowed_directories
+  arguments: {}

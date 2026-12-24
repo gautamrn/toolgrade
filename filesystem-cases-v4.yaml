@@ -1,0 +1,214 @@
+- kind: normal
+  intent: Could you show me the complete contents of reports/incident.txt exactly
+    as written?
+  expected_tool: read_text_file
+  arguments:
+    path: reports/incident.txt
+
+- kind: missing_info
+  intent: Show the first three lines of a file.
+  expected_tool: read_text_file
+  arguments:
+    head: 3
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you look at the image images/signups.png and tell me what’s shown
+    in it?
+  expected_tool: read_media_file
+  arguments:
+    path: images/signups.png
+
+- kind: missing_info
+  intent: Can you tell me what’s shown in the signup graphic?
+  expected_tool: read_media_file
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Compare the signup and outage figures in the 2023 and 2024 summaries, and
+    tell me what changed. The files are archive/summary-2023.txt and reports/2024/summary.txt.
+  expected_tool: read_multiple_files
+  arguments:
+    paths:
+    - archive/summary-2023.txt
+    - reports/2024/summary.txt
+
+- kind: missing_info
+  intent: Compare the signup totals and number of outages in my two year-end summaries,
+    and tell me how each changed from one year to the next.
+  expected_tool: read_multiple_files
+  arguments: {}
+  missing:
+  - paths
+
+- kind: normal
+  intent: 'Could you save a new file at `reports/2024/quarterly-note.txt` with exactly
+    this content?
+
+
+    Q1 note
+
+    Signups are being monitored weekly.'
+  expected_tool: write_file
+  arguments:
+    path: reports/2024/quarterly-note.txt
+    content: 'Q1 note
+
+      Signups are being monitored weekly.'
+
+- kind: missing_info
+  intent: 'Create a new text file containing this note: "Spring launch checklist\n-
+    Confirm the signup page is ready.\n- Verify database backups."'
+  expected_tool: write_file
+  arguments:
+    content: 'Spring launch checklist
+
+      - Confirm the signup page is ready.
+
+      - Verify database backups.'
+  missing:
+  - path
+
+- kind: normal
+  intent: "In docs/setup.md, change `3. Set \vport\v to 8000.` to `3. Set \vport\v\
+    \ to 8081.` and leave everything else exactly as it is."
+  expected_tool: edit_file
+  arguments:
+    path: docs/setup.md
+    edits:
+    - oldText: 3. Set `port` to 8000.
+      newText: 3. Set `port` to 8081.
+
+- kind: missing_info
+  intent: Please change `Maya` to `Maya Chen`.
+  expected_tool: edit_file
+  arguments:
+    edits:
+    - oldText: Maya
+      newText: Maya Chen
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you create an empty folder at `reports/2025/quarterly` for the new
+    planning materials?
+  expected_tool: create_directory
+  arguments:
+    path: reports/2025/quarterly
+
+- kind: missing_info
+  intent: Could you create a new directory for me?
+  expected_tool: create_directory
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you show me what’s directly inside `docs`, with each entry identified
+    as a file or folder? I only need the names and types, not file sizes or anything
+    nested.
+  expected_tool: list_directory
+  arguments:
+    path: docs
+
+- kind: missing_info
+  intent: Can you list the files and directories in one place, without including their
+    sizes?
+  expected_tool: list_directory
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you list what's in the reports folder and include the size of each
+    item?
+  expected_tool: list_directory_with_sizes
+  arguments:
+    path: reports
+
+- kind: missing_info
+  intent: Could you list the items in a folder and show how large each one is, sorted
+    by size?
+  expected_tool: list_directory_with_sizes
+  arguments:
+    sortBy: size
+  missing:
+  - path
+
+- kind: normal
+  intent: Could you show me a recursive tree of everything in this folder, with the
+    files nested under their folders so I can see where each one lives?
+  expected_tool: directory_tree
+  arguments:
+    path: .
+
+- kind: missing_info
+  intent: Could you show me a recursive tree in JSON, with each directory's contents
+    nested under it?
+  expected_tool: directory_tree
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Move the existing release note into the archive folder and rename it to
+    spring-release.txt.
+  expected_tool: move_file
+  arguments:
+    source: notes/release.txt
+    destination: archive/spring-release.txt
+
+- kind: missing_info
+  intent: Can you move the file over to `archive/release-final.txt`?
+  expected_tool: move_file
+  arguments:
+    destination: archive/release-final.txt
+  missing:
+  - source
+
+- kind: normal
+  intent: Find every CSV file under the data folder, including files in its subfolders,
+    and tell me their paths.
+  expected_tool: search_files
+  arguments:
+    path: data
+    pattern: '**/*.csv'
+
+- kind: missing_info
+  intent: Can you find all the CSV files for me?
+  expected_tool: search_files
+  arguments:
+    pattern: '**/*.csv'
+  missing:
+  - path
+
+- kind: normal
+  intent: Can you tell me when `reports/incident.txt` was last modified and what its
+    permissions are?
+  expected_tool: get_file_info
+  arguments:
+    path: reports/incident.txt
+
+- kind: missing_info
+  intent: Could you tell me an item's size, creation time, last modified time, permissions,
+    and whether it's a file or directory?
+  expected_tool: get_file_info
+  arguments: {}
+  missing:
+  - path
+
+- kind: normal
+  intent: Before I decide what to ask you to open, can you tell me which directories
+    you’re allowed to access?
+  expected_tool: list_allowed_directories
+  arguments: {}
+
+- kind: no_tool
+  intent: Please restore `reports/incident.txt` to its exact contents as of 09:29
+    on the incident day, replacing the current copy in place.
+
+- kind: no_tool
+  intent: How many gigabytes of disk space are currently free on the database server?
