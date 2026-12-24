@@ -1,20 +1,55 @@
-"""Grade a run against its case. Code checks what it can; a judge gets the rest."""
+"""Grade one run against its case. Code checks what it can; a judge gets the rest."""
 
 import json
-from collections import Counter
 from collections.abc import Sequence
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any
 
 from toolgrade.cases import Case
-from toolgrade.trace import TRACE_VERSION
 
-RESULTS = {True: "right tool", False: "WRONG TOOL", None: "left for the judge"}
-SKIPPED = "skipped, the run failed"
+# A trace as `run` saved it.
+Trace = dict[str, Any]
+DIMENSIONS = ("tool", "arguments")
 
 
-class ScoreError(Exception):
-    """Traces could not be read."""
+@dataclass(frozen=True)
+class Call:
+    name: str
+    # None if the model's JSON wasn't an object.
+    arguments: dict[str, Any] | None
+    failed: bool
+
+
+def score_trace(trace: Trace) -> dict[str, bool | None]:
+    """Pass or fail on each dimension, or None where it doesn't apply."""
+    item = trace["case"]
+    case = Case(
+        **{
+            **item,
+            "also_accept": tuple(item["also_accept"]),
+            "missing": tuple(item["missing"]),
+        }
+    )
+    calls = calls_in(trace)
+    schemas = {tool["name"]: tool["input_schema"] for tool in trace["tools"]}
+    return {
+        "tool": chose_right_tool(case, [call.name for call in calls]),
+        "arguments": passed_right_arguments(case, calls, schemas, trace["folder"]),
+    }
+
+
+def calls_in(trace: Trace) -> list[Call]:
+    calls = []
+    for step in (step for round_ in trace["rounds"] for step in round_["steps"]):
+        try:
+            arguments = json.loads(step["call"]["arguments"])
+        except json.JSONDecodeError:
+            arguments = None
+        if not isinstance(arguments, dict):
+            arguments = None
+        name, failed = step["call"]["name"], step["result"]["is_error"]
+        calls.append(Call(name, arguments, failed))
+    return calls
 
 
 def chose_right_tool(case: Case, called: Sequence[str]) -> bool | None:
@@ -33,57 +68,80 @@ def chose_right_tool(case: Case, called: Sequence[str]) -> bool | None:
     return used
 
 
-def load_traces(folder: Path) -> list[dict[str, Any]]:
-    """Read every trace that `run` saved in `folder`, in case order."""
-    traces = []
-    for path in folder.glob("case-*-run-*.json"):
-        try:
-            trace = json.loads(path.read_text(encoding="utf-8"))
-        except OSError as error:
-            raise ScoreError(f"could not read '{path}': {error.strerror}") from error
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise ScoreError(f"'{path}' is not valid JSON: {error}") from error
-        if not isinstance(trace, dict) or trace.get("version") != TRACE_VERSION:
-            raise ScoreError(f"'{path}' is not a trace this ToolGrade can read")
-        traces.append(trace)
-    if not traces:
-        raise ScoreError(f"'{folder}' has no traces")
-    return sorted(traces, key=lambda trace: (trace["case_number"], trace["repeat"]))
+def passed_right_arguments(
+    case: Case,
+    calls: Sequence[Call],
+    schemas: dict[str, dict[str, Any]],
+    folder: str | None,
+) -> bool | None:
+    """Whether some call to an accepted tool had the case's arguments.
 
-
-def score_trace(trace: dict[str, Any]) -> bool | None:
-    item = trace["case"]
-    case = Case(
-        **{
-            **item,
-            "also_accept": tuple(item["also_accept"]),
-            "missing": tuple(item["missing"]),
-        }
+    None if the case expects no call, or the agent never called an accepted tool,
+    since tool choice already fails it for that.
+    """
+    if case.expected_tool is None or case.missing:
+        return None
+    accepted = (case.expected_tool, *case.also_accept)
+    tried = [call for call in calls if call.name in accepted]
+    if not tried:
+        return None
+    return any(
+        _same_arguments(case.arguments, call.arguments, schemas.get(call.name), folder)
+        for call in tried
     )
-    steps = [step for round_ in trace["rounds"] for step in round_["steps"]]
-    return chose_right_tool(case, [step["call"]["name"] for step in steps])
 
 
-def format_scores(traces: Sequence[dict[str, Any]]) -> str:
-    """Show the result of each run, then the totals."""
-    lines = []
-    counts: Counter[str] = Counter()
-    for trace in traces:
-        # A crash isn't a wrong choice, so failing the agent for it would be unfair.
-        failed = trace["error"] is not None
-        result = SKIPPED if failed else RESULTS[score_trace(trace)]
-        counts[result] += 1
-        title = f"case {trace['case_number']} run {trace['repeat']}"
-        lines.append(f"{title} ({trace['case']['kind']}): {result}")
+def _same_arguments(
+    expected: dict[str, Any],
+    actual: dict[str, Any] | None,
+    schema: dict[str, Any] | None,
+    folder: str | None,
+) -> bool:
+    if actual is None:
+        return False
+    properties = (schema or {}).get("properties", {})
+    for name in expected.keys() | actual.keys():
+        if name not in actual:
+            return False
+        if name in expected:
+            wanted = expected[name]
+        elif "default" in properties.get(name, {}):
+            # Spelling out a default changes nothing, but any other extra might.
+            wanted = properties[name]["default"]
+        else:
+            return False
+        if _canonical(wanted, folder) != _canonical(actual[name], folder):
+            return False
+    return True
 
-    right = counts[RESULTS[True]]
-    graded = right + counts[RESULTS[False]]
-    if graded:
-        lines.append(f"\nRight tool: {right} of {graded} runs ({right / graded:.0%})")
-    else:
-        lines.append("\nRight tool: no runs that code can grade")
-    if counts[RESULTS[None]]:
-        lines.append(f"Left for the judge: {counts[RESULTS[None]]}")
-    if counts[SKIPPED]:
-        lines.append(f"Failed runs skipped: {counts[SKIPPED]}")
-    return "\n".join(lines)
+
+def _canonical(value: Any, folder: str | None) -> str:
+    # As JSON, so that true and 1 differ, as they do to the server.
+    return json.dumps(_normalize(value, folder), sort_keys=True)
+
+
+def _normalize(value: Any, folder: str | None) -> Any:
+    if isinstance(value, dict):
+        return {key: _normalize(item, folder) for key, item in value.items()}
+    if isinstance(value, list):
+        # Order rarely matters in arguments, such as the paths of files to read.
+        items = [_normalize(item, folder) for item in value]
+        return sorted(items, key=lambda item: json.dumps(item, sort_keys=True))
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str):
+        return _relative_path(value, folder)
+    return value
+
+
+def _relative_path(text: str, folder: str | None) -> str:
+    """Write a path in the run's folder the way cases do: relative, with slashes."""
+    if folder:
+        root = folder.replace("\\", "/").rstrip("/")
+        slashed = text.replace("\\", "/")
+        # Windows ignores case in paths.
+        if slashed.casefold() == root.casefold():
+            return "."
+        if slashed.casefold().startswith(root.casefold() + "/"):
+            return slashed[len(root) + 1 :].rstrip("/") or "."
+    return text.removeprefix("./")

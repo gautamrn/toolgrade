@@ -1,22 +1,25 @@
-import json
-
 import pytest
 
 from toolgrade.cases import Case
-from toolgrade.models import Reply, ToolCall, ToolResult
-from toolgrade.score import ScoreError, chose_right_tool, format_scores, load_traces
-from toolgrade.trace import Round, Run, Step, save_trace
+from toolgrade.score import Call, chose_right_tool, passed_right_arguments
 
 MOVE = Case("Rename a.txt to b.txt.", "move_file", {}, also_accept=("rename_file",))
 NO_TOOL = Case("Restore last week's version.", None, {}, kind="no_tool")
-
-
-def save(folder, case, number, called, repeat=1, error=None):
-    calls = tuple(ToolCall(str(i), name, "{}") for i, name in enumerate(called))
-    steps = [Step(call, ToolResult(call.id, "ok"), 0.1) for call in calls]
-    rounds = [Round(Reply("", calls), 0.1, steps)]
-    run = Run(rounds=rounds, answer="Done.", error=error)
-    save_trace(run, case, number, repeat, "gpt-6-luna", folder)
+FOLDER = r"C:\Temp\toolgrade-x\files"
+SCHEMAS = {
+    "edit_file": {
+        "properties": {
+            "path": {"type": "string"},
+            "edits": {"type": "array"},
+            "dryRun": {"type": "boolean", "default": False},
+        }
+    }
+}
+EDIT = Case(
+    "Change 8000 to 8081 in docs/setup.md.",
+    "edit_file",
+    {"path": "docs/setup.md", "edits": [{"oldText": "8000", "newText": "8081"}]},
+)
 
 
 @pytest.mark.parametrize(
@@ -54,41 +57,76 @@ def test_code_cant_grade_tool_choice_for_no_tool_cases():
     assert chose_right_tool(NO_TOOL, ["write_file"]) is None
 
 
-def test_saved_runs_are_graded_and_failed_runs_skipped(tmp_path):
-    save(tmp_path, MOVE, 1, ["list_directory", "move_file"])
-    save(tmp_path, MOVE, 2, ["write_file"])
-    save(tmp_path, NO_TOOL, 3, [])
-    save(tmp_path, MOVE, 4, [], error="the server stopped")
+def edit(arguments):
+    return [Call("edit_file", arguments, failed=False)]
 
-    assert format_scores(load_traces(tmp_path)) == "\n".join(
-        [
-            "case 1 run 1 (normal): right tool",
-            "case 2 run 1 (normal): WRONG TOOL",
-            "case 3 run 1 (no_tool): left for the judge",
-            "case 4 run 1 (normal): skipped, the run failed",
-            "",
-            "Right tool: 1 of 2 runs (50%)",
-            "Left for the judge: 1",
-            "Failed runs skipped: 1",
-        ]
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/setup.md",
+        "./docs/setup.md",
+        rf"{FOLDER}\docs\setup.md",
+        r"c:\temp\TOOLGRADE-X\files/docs/setup.md",
+    ],
+)
+def test_full_and_relative_paths_to_the_same_file_match(path):
+    arguments = {"path": path, "edits": [{"newText": "8081", "oldText": "8000"}]}
+
+    assert passed_right_arguments(EDIT, edit(arguments), SCHEMAS, FOLDER) is True
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"path": "docs/deploy.md", "edits": [{"oldText": "8000", "newText": "8081"}]},
+        {"path": "docs/setup.md"},
+        {"path": "docs/setup.md", "edits": [], "dryRun": True},
+        {"path": "docs/setup.md", "edits": [{"oldText": "8000", "newText": "8081"}],
+         "dryRun": True},
+        None,
+    ],
+)
+def test_wrong_missing_or_extra_arguments_fail(arguments):
+    assert passed_right_arguments(EDIT, edit(arguments), SCHEMAS, FOLDER) is False
+
+
+def test_extra_arguments_pass_if_they_are_the_default():
+    arguments = {**EDIT.arguments, "dryRun": False}
+
+    assert passed_right_arguments(EDIT, edit(arguments), SCHEMAS, FOLDER) is True
+
+
+def test_numbers_match_across_types_but_not_booleans():
+    case = Case("Show the first 3 lines.", "read", {"head": 3, "all": True})
+
+    assert passed_right_arguments(
+        case, [Call("read", {"head": 3.0, "all": True}, False)], {}, None
+    )
+    assert not passed_right_arguments(
+        case, [Call("read", {"head": 3, "all": 1}, False)], {}, None
     )
 
 
-def test_traces_are_read_in_case_order_even_past_nine_repeats(tmp_path):
-    for repeat in (2, 10, 1):
-        save(tmp_path, MOVE, 1, ["move_file"], repeat=repeat)
+def test_list_order_doesnt_matter():
+    case = Case("Read a and b.", "read_many", {"paths": ["a.txt", "b.txt"]})
+    calls = [Call("read_many", {"paths": ["b.txt", "a.txt"]}, False)]
 
-    assert [trace["repeat"] for trace in load_traces(tmp_path)] == [1, 2, 10]
+    assert passed_right_arguments(case, calls, {}, None) is True
 
 
-def test_unreadable_traces_give_a_clear_error(tmp_path):
-    with pytest.raises(ScoreError, match="has no traces"):
-        load_traces(tmp_path)
+def test_any_accepted_call_with_the_right_arguments_passes():
+    calls = [
+        Call("edit_file", {"path": "setup.md", "edits": []}, failed=True),
+        *edit(EDIT.arguments),
+    ]
 
-    (tmp_path / "case-001-run-1.json").write_text("{", encoding="utf-8")
-    with pytest.raises(ScoreError, match="not valid JSON"):
-        load_traces(tmp_path)
+    assert passed_right_arguments(EDIT, calls, SCHEMAS, FOLDER) is True
 
-    (tmp_path / "case-001-run-1.json").write_text(json.dumps({"version": 99}))
-    with pytest.raises(ScoreError, match="not a trace this ToolGrade can read"):
-        load_traces(tmp_path)
+
+def test_arguments_arent_graded_when_no_accepted_tool_was_called():
+    missing = Case("Read it.", "read", {}, kind="missing_info", missing=("path",))
+
+    assert passed_right_arguments(EDIT, [], SCHEMAS, FOLDER) is None
+    assert passed_right_arguments(NO_TOOL, [], SCHEMAS, FOLDER) is None
+    assert passed_right_arguments(missing, [Call("read", {}, False)], {}, None) is None

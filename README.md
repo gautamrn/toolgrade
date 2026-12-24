@@ -8,7 +8,7 @@ Find out whether AI agents can actually use your MCP server.
 
 ToolGrade writes test cases from a server's tool schemas, lets a model attempt them
 with the real tools, and records every call. So far it scores whether the model
-chose the right tool; the other scores come next.
+chose the right tool with the right arguments; the other scores come next.
 
 ```mermaid
 flowchart LR
@@ -80,6 +80,7 @@ toolgrade score traces/20261224-144557
   Both send your practice files to OpenAI, so don't use private ones.
 - **To study one case,** add `--case 26` to see its calls and results in full.
 - **`score` skips runs that crashed,** since a dead server isn't the model's mistake.
+  Full and relative paths to the same file count as the same argument.
   It doesn't grade `no_tool` cases yet, because only the answer shows a refusal.
 
 ## Test cases

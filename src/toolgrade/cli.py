@@ -23,7 +23,7 @@ from toolgrade.plans import plan_cases
 from toolgrade.review import review_hints
 from toolgrade.run import run_request
 from toolgrade.sandbox import SandboxError, describe_files
-from toolgrade.score import ScoreError, format_scores, load_traces
+from toolgrade.grades import ScoreError, format_scores, load_traces
 from toolgrade.trace import Run, TraceError, new_trace_folder, save_trace
 
 # Problems to report in one line instead of a traceback.
