@@ -86,6 +86,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument("cases", type=Path, help="YAML file of test cases")
     _add_server_arguments(run_parser)
+
+    score_parser = commands.add_parser("score", help="grade the runs in a trace folder")
+    score_parser.add_argument(
+        "traces", type=Path, help="folder of traces from one run command"
+    )
     return parser
 
 

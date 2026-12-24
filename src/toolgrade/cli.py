@@ -23,6 +23,7 @@ from toolgrade.plans import plan_cases
 from toolgrade.review import review_hints
 from toolgrade.run import run_request
 from toolgrade.sandbox import SandboxError, describe_files
+from toolgrade.score import ScoreError, format_scores, load_traces
 from toolgrade.trace import Run, TraceError, new_trace_folder, save_trace
 
 # Problems to report in one line instead of a traceback.
@@ -135,6 +136,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     options = parser.parse_args(argv)
     if options.command is None:
         parser.print_help()
+        return 0
+    if options.command == "score":
+        try:
+            print(format_scores(load_traces(options.traces)))
+        except ScoreError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
         return 0
 
     server: Server

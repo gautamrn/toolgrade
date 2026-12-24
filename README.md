@@ -7,7 +7,8 @@
 Find out whether AI agents can actually use your MCP server.
 
 ToolGrade writes test cases from a server's tool schemas, lets a model attempt them
-with the real tools, and records every call. Scoring comes next.
+with the real tools, and records every call. So far it scores whether the model
+chose the right tool; the other scores come next.
 
 ```mermaid
 flowchart LR
@@ -67,6 +68,9 @@ toolgrade check cases.yaml npx -y @modelcontextprotocol/server-filesystem .
 
 # Let a model attempt every case 3 times, and save each run in traces/
 toolgrade run --repeat 3 --files examples/filesystem cases.yaml npx -y @modelcontextprotocol/server-filesystem .
+
+# Grade the saved runs, for free and without the server
+toolgrade score traces/20261224-144557
 ```
 
 - **Read the cases before you rely on them.** `review` lines point out the doubtful ones.
@@ -75,6 +79,8 @@ toolgrade run --repeat 3 --files examples/filesystem cases.yaml npx -y @modelcon
 - **`generate` and `run` cost money.** `run` stops at $0.25 unless you set `--max-cost`.
   Both send your practice files to OpenAI, so don't use private ones.
 - **To study one case,** add `--case 26` to see its calls and results in full.
+- **`score` skips runs that crashed,** since a dead server isn't the model's mistake.
+  It doesn't grade `no_tool` cases yet, because only the answer shows a refusal.
 
 ## Test cases
 
