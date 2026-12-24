@@ -6,6 +6,7 @@ from pathlib import Path
 from toolgrade import __version__
 from toolgrade.connect import DEFAULT_TIMEOUT
 from toolgrade.generate import DEFAULT_MODEL
+from toolgrade.judge import DEFAULT_JUDGE_MODEL
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -88,6 +89,23 @@ def build_parser() -> argparse.ArgumentParser:
     _add_server_arguments(run_parser)
 
     score_parser = commands.add_parser("score", help="grade the runs in a trace folder")
+    score_parser.add_argument(
+        "--judge",
+        action="store_true",
+        help="ask a model whether each answer is backed by the tool results",
+    )
+    score_parser.add_argument(
+        "--judge-model",
+        default=DEFAULT_JUDGE_MODEL,
+        help="OpenAI model that judges (default: %(default)s)",
+    )
+    score_parser.add_argument(
+        "--max-cost",
+        type=_dollars,
+        default=0.25,
+        metavar="DOLLARS",
+        help="stop judging once this much is spent (default: %(default)s)",
+    )
     score_parser.add_argument(
         "traces", type=Path, help="folder of traces from one run command"
     )

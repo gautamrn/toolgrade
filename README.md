@@ -7,14 +7,15 @@
 Find out whether AI agents can actually use your MCP server.
 
 ToolGrade writes test cases from a server's tool schemas, lets a model attempt them
-with the real tools, and records every call. So far it scores whether the model
-chose the right tool with the right arguments, without repeating calls, and moved
-on when a call failed; the other scores come next.
+with the real tools, and records every call. Then it grades each run: did the model
+choose the right tool, with the right arguments, without repeating calls, and move
+on when a call failed? Optionally, an LLM judge says whether the final answer is
+backed by what the tools returned.
 
 ```mermaid
 flowchart LR
     list[List tools] --> generate[Generate cases] --> check[Check cases]
-    check --> run[Run with a model] -.-> score[Score] -.-> report[Report in CI]
+    check --> run[Run with a model] --> score[Score] -.-> report[Report in CI]
 ```
 
 ## Why record every call?
@@ -72,17 +73,23 @@ toolgrade run --repeat 3 --files examples/filesystem cases.yaml npx -y @modelcon
 
 # Grade the saved runs, for free and without the server
 toolgrade score traces/20261224-144557
+
+# Also ask a judge whether each answer is backed by the tool results
+toolgrade score --judge traces/20261224-144557
 ```
 
 - **Read the cases before you rely on them.** `review` lines point out the doubtful ones.
 - **`--files` protects your originals.** Each run works in a temporary copy of the
   folder. Without it, the model's calls act on whatever the server can reach.
-- **`generate` and `run` cost money.** `run` stops at $0.25 unless you set `--max-cost`.
-  Both send your practice files to OpenAI, so don't use private ones.
+- **`generate`, `run`, and `score --judge` cost money.** `run` and the judge stop at
+  $0.25 unless you set `--max-cost`. All three send your practice files to OpenAI,
+  so don't use private ones.
 - **To study one case,** add `--case 26` to see its calls and results in full.
 - **`score` skips runs that crashed,** since a dead server isn't the model's mistake.
   Full and relative paths to the same file count as the same argument.
-  It doesn't grade `no_tool` cases yet, because only the answer shows a refusal.
+- **The judge can be wrong.** It never sees the answer key, and it uses a different
+  model from the one tested. Its verdicts are saved next to the traces, so scoring
+  again is free. In the run above, it accepted "Restored" as backed by the calls.
 
 ## Test cases
 

@@ -112,14 +112,15 @@ def openai_model(name: str, tools: Sequence[Tool]) -> Model:
             for item in response.output
             if item.type == "function_call"
         )
-        usage = _to_usage(name, response.usage)
+        usage = to_usage(name, response.usage)
         cut_off = response.status == "incomplete"
         return Reply(response.output_text, calls, usage, cut_off)
 
     return send
 
 
-def _to_usage(model: str, usage: Any) -> Usage:
+def to_usage(model: str, usage: Any) -> Usage:
+    """Count the tokens in an OpenAI response, and price them."""
     total = usage.input_tokens
     cached = usage.input_tokens_details.cached_tokens
     written = usage.input_tokens_details.cache_write_tokens

@@ -82,6 +82,11 @@ def new_trace_folder(parent: Path) -> Path:
     return folder
 
 
+def trace_name(number: int, repeat: int) -> str:
+    """Name a run, for its trace file and for anything saved about it."""
+    return f"case-{number:03}-run-{repeat}"
+
+
 def save_trace(
     run: Run, case: Case, number: int, repeat: int, model: str, folder: Path
 ) -> Path:
@@ -97,7 +102,7 @@ def save_trace(
         "totals": run.totals(),
         **asdict(run),
     }
-    path = folder / f"case-{number:03}-run-{repeat}.json"
+    path = folder / f"{trace_name(number, repeat)}.json"
     try:
         text = json.dumps(trace, indent=2, ensure_ascii=False)
         path.write_text(text, encoding="utf-8")

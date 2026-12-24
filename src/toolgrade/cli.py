@@ -16,15 +16,16 @@ from toolgrade.batch import Budget, BudgetError, Job, plan_jobs, run_batch
 from toolgrade.cases import Case, CaseError, find_problems, load_cases, save_cases
 from toolgrade.connect import ConnectError, Server, fetch_tools
 from toolgrade.generate import GenerateError, generate_cases, openai_case_writer
+from toolgrade.grades import ScoreError, format_scores, load_traces
 from toolgrade.introspect import build_catalog, format_catalog, is_deprecated
+from toolgrade.judge import judge_runs, openai_judge
 from toolgrade.models import Model, ModelError, openai_model
 from toolgrade.options import build_parser
 from toolgrade.plans import plan_cases
 from toolgrade.review import review_hints
 from toolgrade.run import run_request
 from toolgrade.sandbox import SandboxError, describe_files
-from toolgrade.grades import ScoreError, format_scores, load_traces
-from toolgrade.trace import Run, TraceError, new_trace_folder, save_trace
+from toolgrade.trace import Run, TraceError, format_cost, new_trace_folder, save_trace
 
 # Problems to report in one line instead of a traceback.
 ERRORS = (
@@ -34,6 +35,7 @@ ERRORS = (
     GenerateError,
     ModelError,
     SandboxError,
+    ScoreError,
     TraceError,
 )
 
@@ -125,6 +127,25 @@ def run_cases(options: argparse.Namespace, server: Server) -> int:
         return 1 if run_batch(jobs, attempt, save) else 0
 
 
+def score_runs(options: argparse.Namespace) -> int:
+    traces = load_traces(options.traces)
+    grounded = None
+    if options.judge:
+        model = options.judge_model
+        budget = Budget(options.max_cost, model)
+        load_dotenv(".env")
+        judge = openai_judge(model)
+        if model in {trace["model"] for trace in traces}:
+            print(f"warning: {model} is judging its own runs, so it may miss its own")
+            print("mistakes; choose another with --judge-model\n")
+        verdicts = judge_runs(traces, options.traces, judge, model, budget)
+        grounded = {name: verdict.grounded for name, verdict in verdicts.items()}
+        if budget.spent:
+            print(f"Judge cost: {format_cost(budget.spent)}\n")
+    print(format_scores(traces, grounded))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     # The MCP SDK logs a full traceback for each bad line a server prints.
     logging.getLogger("mcp").addHandler(logging.NullHandler())
@@ -137,23 +158,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     if options.command is None:
         parser.print_help()
         return 0
-    if options.command == "score":
-        try:
-            print(format_scores(load_traces(options.traces)))
-        except ScoreError as error:
-            print(f"error: {error}", file=sys.stderr)
-            return 1
-        return 0
-
-    server: Server
-    if options.server.startswith(("http://", "https://")):
-        if options.args:
-            parser.error("put options such as --timeout before the URL")
-        server = options.server
-    else:
-        server = StdioServerParameters(command=options.server, args=options.args)
-
     try:
+        if options.command == "score":
+            return score_runs(options)
+
+        server: Server
+        if options.server.startswith(("http://", "https://")):
+            if options.args:
+                parser.error("put options such as --timeout before the URL")
+            server = options.server
+        else:
+            server = StdioServerParameters(command=options.server, args=options.args)
+
         if options.command == "check":
             return check_cases(options.cases, server, options.timeout)
         if options.command == "generate":
