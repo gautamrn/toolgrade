@@ -4,6 +4,7 @@ from toolgrade.cases import Case
 from toolgrade.score import (
     Call,
     chose_right_tool,
+    handled_errors,
     made_no_repeat_calls,
     passed_right_arguments,
 )
@@ -147,6 +148,23 @@ def read(path, failed=False):
 )
 def test_repeating_a_call_that_worked_is_waste(calls, expected):
     assert made_no_repeat_calls(calls, FOLDER) is expected
+
+
+@pytest.mark.parametrize(
+    ("calls", "answered", "expected"),
+    [
+        ([read("a.txt")], True, None),
+        ([read("a.txt", failed=True), read("b.txt")], True, True),
+        ([read("a.txt", failed=True), read("a.txt", failed=True)], True, True),
+        ([read("a.txt", failed=True)], True, True),
+        ([read("a.txt", failed=True)] * 3, True, False),
+        ([read("a.txt", failed=True), read("b.txt")], False, False),
+    ],
+)
+def test_recovery_fails_on_retry_loops_and_runs_that_never_answer(
+    calls, answered, expected
+):
+    assert handled_errors(calls, answered, FOLDER) is expected
 
 
 def test_arguments_arent_graded_when_no_accepted_tool_was_called():

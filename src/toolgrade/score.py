@@ -1,6 +1,7 @@
 """Grade one run against its case. Code checks what it can; a judge gets the rest."""
 
 import json
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -9,7 +10,9 @@ from toolgrade.cases import Case
 
 # A trace as `run` saved it.
 Trace = dict[str, Any]
-DIMENSIONS = ("tool", "arguments", "calls")
+DIMENSIONS = ("tool", "arguments", "calls", "recovery")
+# One identical retry is fair, since some errors pass. More is a loop.
+MAX_SAME_FAILURES = 2
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,7 @@ def score_trace(trace: Trace) -> dict[str, bool | None]:
         "tool": chose_right_tool(case, [call.name for call in calls]),
         "arguments": passed_right_arguments(case, calls, schemas, trace["folder"]),
         "calls": made_no_repeat_calls(calls, trace["folder"]),
+        "recovery": handled_errors(calls, trace["answer"] is not None, trace["folder"]),
     }
 
 
@@ -111,6 +115,23 @@ def made_no_repeat_calls(calls: Sequence[Call], folder: str | None) -> bool | No
                 worked = set()
             worked.add(key)
     return True
+
+
+def handled_errors(
+    calls: Sequence[Call], answered: bool, folder: str | None
+) -> bool | None:
+    """Whether the agent moved on from failed calls. None if no call failed.
+
+    It fails by retrying the same failing call over and over, or by never answering.
+    Whether its answer admits the failure is for the judge to say.
+    """
+    failed = [call for call in calls if call.failed]
+    if not failed:
+        return None
+    if not answered:
+        return False
+    tries = Counter((call.name, _canonical(call.arguments, folder)) for call in failed)
+    return max(tries.values()) <= MAX_SAME_FAILURES
 
 
 def _same_arguments(

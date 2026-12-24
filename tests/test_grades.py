@@ -33,11 +33,11 @@ def test_saved_runs_are_graded_and_failed_runs_skipped(tmp_path):
     lines = format_scores(load_traces(tmp_path)).splitlines()
 
     assert lines[:6] == [
-        "CASE  RUN  KIND     TOOL  ARGUMENTS  CALLS",
-        "1     1    normal   pass  pass       pass",
-        "2     1    normal   pass  FAIL       pass",
-        "3     1    normal   FAIL  -          pass",
-        "4     1    no_tool  -     -          -",
+        "CASE  RUN  KIND     TOOL  ARGUMENTS  CALLS  RECOVERY",
+        "1     1    normal   pass  pass       pass   -",
+        "2     1    normal   pass  FAIL       pass   -",
+        "3     1    normal   FAIL  -          pass   -",
+        "4     1    no_tool  -     -          -      -",
         "5     1    normal   skipped, the run failed",
     ]
     assert "Tool: 2 of 3 passed (67%)" in lines

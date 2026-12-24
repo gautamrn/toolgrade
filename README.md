@@ -8,8 +8,8 @@ Find out whether AI agents can actually use your MCP server.
 
 ToolGrade writes test cases from a server's tool schemas, lets a model attempt them
 with the real tools, and records every call. So far it scores whether the model
-chose the right tool with the right arguments, without repeating calls; the other
-scores come next.
+chose the right tool with the right arguments, without repeating calls, and moved
+on when a call failed; the other scores come next.
 
 ```mermaid
 flowchart LR
