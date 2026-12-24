@@ -12,17 +12,29 @@ LOOK = Tool(name="look", description="See a photo.", input_schema={"type": "obje
 @pytest.fixture
 def openai(monkeypatch):
     """Replace OpenAI with prepared responses, and record each request's input."""
-    fake = SimpleNamespace(responses=[], inputs=[], tools=None)
+    fake = SimpleNamespace(responses=[], inputs=[], tools=None, open=0)
 
     async def create(**request):
         fake.inputs.append(list(request["input"]))
         fake.tools = request["tools"]
         return fake.responses.pop(0)
 
-    client = SimpleNamespace(responses=SimpleNamespace(create=create))
-    monkeypatch.setattr("toolgrade.models.AsyncOpenAI", lambda **options: client)
+    class Client:
+        responses = SimpleNamespace(create=create)
+
+        def __init__(self, **options):
+            fake.open += 1
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *error):
+            fake.open -= 1
+
+    monkeypatch.setattr("toolgrade.models.AsyncOpenAI", Client)
     monkeypatch.setenv("OPENAI_API_KEY", "fake")
-    return fake
+    yield fake
+    assert fake.open == 0, "every connection must be closed"
 
 
 def response(*output, text="", status="completed", tokens=(0, 0, 0, 0)):
@@ -60,10 +72,19 @@ def test_a_conversation_keeps_its_history_and_sends_images(openai):
     assert result["output"][1]["image_url"] == "data:image/png;base64,AAAA"
 
 
-def test_a_cut_off_reply_is_reported(openai):
-    openai.responses = [response(status="incomplete")]
+def test_a_cut_off_reply_still_counts_its_cost(openai):
+    openai.responses = [response(status="incomplete", tokens=(0, 0, 0, 4000))]
 
-    with pytest.raises(ModelError, match="the model's reply was incomplete"):
+    reply = asyncio.run(openai_model("gpt-6-luna", [LOOK])("Hi"))
+
+    assert reply.cut_off
+    assert reply.usage.cost == pytest.approx(0.002)
+
+
+def test_a_failed_reply_is_reported(openai):
+    openai.responses = [response(status="failed")]
+
+    with pytest.raises(ModelError, match="the model's reply was failed"):
         asyncio.run(openai_model("some-model", [LOOK])("Hi"))
 
 

@@ -6,11 +6,13 @@ import logging
 import shutil
 import sys
 from collections.abc import Sequence
+from contextlib import nullcontext
 from pathlib import Path
 
 from dotenv import load_dotenv
 from mcp import StdioServerParameters, Tool
 
+from toolgrade.batch import Budget, BudgetError, Job, plan_jobs, run_batch
 from toolgrade.cases import Case, CaseError, find_problems, load_cases, save_cases
 from toolgrade.connect import ConnectError, Server, fetch_tools
 from toolgrade.generate import GenerateError, generate_cases, openai_case_writer
@@ -21,10 +23,11 @@ from toolgrade.plans import plan_cases
 from toolgrade.review import review_hints
 from toolgrade.run import run_request
 from toolgrade.sandbox import SandboxError, describe_files
-from toolgrade.trace import Run, TraceError, format_run, save_trace
+from toolgrade.trace import Run, TraceError, new_trace_folder, save_trace
 
 # Problems to report in one line instead of a traceback.
 ERRORS = (
+    BudgetError,
     CaseError,
     ConnectError,
     GenerateError,
@@ -84,35 +87,41 @@ def write_cases(
     return 0
 
 
-def run_case(options: argparse.Namespace, server: Server) -> int:
-    cases = load_cases(options.cases)
-    number = options.case
-    if not 1 <= number <= len(cases):
-        raise CaseError(f"there is no case {number}; the file has {len(cases)}")
-    case = cases[number - 1]
+def run_cases(options: argparse.Namespace, server: Server) -> int:
+    jobs = plan_jobs(load_cases(options.cases), options.case, options.repeat)
+    budget = Budget(options.max_cost, options.model)
     load_dotenv(".env")
-    print(f"Case {number} ({case.kind}): {case.intent}\n", flush=True)
+    openai_model(options.model, [])  # Fails now if there's no API key.
+    traces = new_trace_folder(options.traces)
 
     def start_model(tools: Sequence[Tool]) -> Model:
-        return openai_model(options.model, tools)
+        return budget.guard(openai_model(options.model, tools))
 
-    # Only the request is passed on, so the model can't see the expected answer.
-    run = Run()
-    attempt = run_request(
-        case.intent, server, options.files, start_model, options.timeout, run
-    )
-    try:
-        asyncio.run(attempt)
-    except (*ERRORS, KeyboardInterrupt) as error:
-        run.error = str(error) or "interrupted"
-        raise
-    finally:
-        # A failed run is saved too, unless it failed before the model replied.
-        if run.rounds:
-            print(format_run(run))
-            path = save_trace(run, case, number, options.model, options.traces)
-            print(f"Trace: {path}")
-    return 0
+    def save(job: Job, run: Run) -> Path:
+        return save_trace(
+            run, job.case, job.number, job.repeat, options.model, traces
+        )
+
+    # With many runs, the server's messages would bury the results.
+    path = traces / "server.log"
+    with path.open("w", encoding="utf-8") if len(jobs) > 1 else nullcontext() as log:
+
+        def attempt(job: Job, run: Run) -> None:
+            # Only the request is passed on, so the model can't see the answer key.
+            request = job.case.intent
+            asyncio.run(
+                run_request(
+                    request,
+                    server,
+                    options.files,
+                    start_model,
+                    options.timeout,
+                    run,
+                    log,
+                )
+            )
+
+        return 1 if run_batch(jobs, attempt, save) else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -144,8 +153,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 options.out, options.model, options.files, server, options.timeout
             )
         if options.command == "run":
-            return run_case(options, server)
+            return run_cases(options, server)
         return list_tools(server, options.timeout)
     except ERRORS as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return 130

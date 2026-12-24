@@ -62,6 +62,8 @@ class Reply:
     text: str
     calls: tuple[ToolCall, ...] = ()
     usage: Usage = Usage()
+    # The reply hit the length limit. It still has to be paid for.
+    cut_off: bool = False
 
 
 # Sends the user's request, or the results of the last calls, and returns the reply.
@@ -73,7 +75,6 @@ def openai_model(name: str, tools: Sequence[Tool]) -> Model:
     """Start a conversation with an OpenAI model that can ask for these tools."""
     if not os.environ.get("OPENAI_API_KEY"):
         raise ModelError("OPENAI_API_KEY is not set; add it to a .env file")
-    client = AsyncOpenAI(timeout=60)
     functions = [
         {
             "type": "function",
@@ -92,16 +93,18 @@ def openai_model(name: str, tools: Sequence[Tool]) -> Model:
         else:
             history.extend(_to_openai(result) for result in message)
         try:
-            response = await client.responses.create(
-                model=name,
-                instructions=INSTRUCTIONS,
-                input=history,
-                tools=functions,
-                max_output_tokens=MAX_OUTPUT_TOKENS,
-            )
+            # Closed after each request, so no connection outlives its run.
+            async with AsyncOpenAI(timeout=60) as client:
+                response = await client.responses.create(
+                    model=name,
+                    instructions=INSTRUCTIONS,
+                    input=history,
+                    tools=functions,
+                    max_output_tokens=MAX_OUTPUT_TOKENS,
+                )
         except OpenAIError as error:
             raise ModelError(f"OpenAI request failed: {error}") from error
-        if response.status != "completed":
+        if response.status not in ("completed", "incomplete"):
             raise ModelError(f"the model's reply was {response.status}")
         history.extend(response.output)
         calls = tuple(
@@ -109,7 +112,9 @@ def openai_model(name: str, tools: Sequence[Tool]) -> Model:
             for item in response.output
             if item.type == "function_call"
         )
-        return Reply(response.output_text, calls, _to_usage(name, response.usage))
+        usage = _to_usage(name, response.usage)
+        cut_off = response.status == "incomplete"
+        return Reply(response.output_text, calls, usage, cut_off)
 
     return send
 

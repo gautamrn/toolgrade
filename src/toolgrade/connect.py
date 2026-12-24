@@ -3,10 +3,12 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import TextIO
 from urllib.parse import urlsplit
 
 import httpx2
 from mcp import Client, MCPError, StdioServerParameters, Tool
+from mcp.client.stdio import stdio_client
 
 DEFAULT_TIMEOUT = 30.0
 
@@ -28,19 +30,23 @@ async def fetch_tools(server: Server, timeout: float = DEFAULT_TIMEOUT) -> list[
 
 @asynccontextmanager
 async def connect(
-    server: Server, timeout: float = DEFAULT_TIMEOUT
+    server: Server, timeout: float = DEFAULT_TIMEOUT, log: TextIO | None = None
 ) -> AsyncIterator[tuple[Client, list[Tool]]]:
     """Connect to a server, and give a client for it and every tool it lists.
 
     Raises ConnectError if the server is broken or takes over `timeout` seconds to
-    connect. The time spent using the client afterwards doesn't count.
+    connect. The time spent using the client afterwards doesn't count. A local
+    server's messages go to the file `log`, or to the terminal without one.
     """
     name = _display_name(server)
+    target = server
+    if log and isinstance(server, StdioServerParameters):
+        target = stdio_client(server, errlog=log)
     caller_error: Exception | None = None
     try:
         async with (
             asyncio.timeout(timeout) as limit,
-            Client(server, validate_tool_results=False) as client,
+            Client(target, validate_tool_results=False) as client,
         ):
             tools = await _list_all_tools(client)
             limit.reschedule(None)

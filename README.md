@@ -65,15 +65,16 @@ toolgrade generate --out cases.yaml --files examples/filesystem npx -y @modelcon
 # Check the cases against the server's schemas after editing them
 toolgrade check cases.yaml npx -y @modelcontextprotocol/server-filesystem .
 
-# Let a model attempt case 1, and save a recording in traces/
-toolgrade run --case 1 --files examples/filesystem cases.yaml npx -y @modelcontextprotocol/server-filesystem .
+# Let a model attempt every case 3 times, and save each run in traces/
+toolgrade run --repeat 3 --files examples/filesystem cases.yaml npx -y @modelcontextprotocol/server-filesystem .
 ```
 
 - **Read the cases before you rely on them.** `review` lines point out the doubtful ones.
 - **`--files` protects your originals.** Each run works in a temporary copy of the
   folder. Without it, the model's calls act on whatever the server can reach.
-- **`generate` and `run` cost money.** They send OpenAI the server's tool descriptions,
-  the practice files, and tool results, so don't use private files.
+- **`generate` and `run` cost money.** `run` stops at $0.25 unless you set `--max-cost`.
+  Both send your practice files to OpenAI, so don't use private ones.
+- **To study one case,** add `--case 26` to see its calls and results in full.
 
 ## Test cases
 
@@ -122,8 +123,7 @@ A `no_tool` case has only `kind` and `intent`.
 
 - [x] List the tools of local and remote servers
 - [x] Generate and check test cases
-- [x] Run a case with a model and record every call
-- [ ] Run a whole case file, with repeats and a cost limit
+- [x] Run cases with a model, and record every call
 - [ ] Score the results, using an LLM judge only for what code can't check
 - [ ] Inject faults to test how agents recover from failed calls
 - [ ] Post grades on pull requests with a GitHub Action

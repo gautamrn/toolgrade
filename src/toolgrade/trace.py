@@ -68,7 +68,23 @@ class Run:
         }
 
 
-def save_trace(run: Run, case: Case, number: int, model: str, folder: Path) -> Path:
+def new_trace_folder(parent: Path) -> Path:
+    """Make a folder in `parent` for the traces of one command."""
+    folder = parent / f"{datetime.now():%Y%m%d-%H%M%S}"
+    try:
+        folder.mkdir(parents=True)
+        # Traces hold whatever the tools returned, so keep them out of git.
+        ignore = parent / ".gitignore"
+        if not ignore.exists():
+            ignore.write_text("*\n", encoding="utf-8")
+    except OSError as error:
+        raise TraceError(f"could not make the folder '{folder}': {error}") from error
+    return folder
+
+
+def save_trace(
+    run: Run, case: Case, number: int, repeat: int, model: str, folder: Path
+) -> Path:
     """Write a run to a new JSON file in `folder`, and return its path."""
     now = datetime.now().astimezone()
     trace = {
@@ -76,22 +92,22 @@ def save_trace(run: Run, case: Case, number: int, model: str, folder: Path) -> P
         "saved_at": now.isoformat(timespec="seconds"),
         "model": model,
         "case_number": number,
+        "repeat": repeat,
         "case": asdict(case),
         "totals": run.totals(),
         **asdict(run),
     }
-    path = folder / f"{now:%Y%m%d-%H%M%S-%f}-case-{number}.json"
+    path = folder / f"case-{number:03}-run-{repeat}.json"
     try:
-        folder.mkdir(parents=True, exist_ok=True)
-        # Traces hold whatever the tools returned, so keep them out of git.
-        ignore = folder / ".gitignore"
-        if not ignore.exists():
-            ignore.write_text("*\n", encoding="utf-8")
         text = json.dumps(trace, indent=2, ensure_ascii=False)
         path.write_text(text, encoding="utf-8")
     except OSError as error:
         raise TraceError(f"could not save the trace to '{path}': {error}") from error
     return path
+
+
+def format_cost(cost: float | None) -> str:
+    return "unknown price" if cost is None else f"${cost:.5f}"
 
 
 def format_run(run: Run) -> str:
@@ -117,11 +133,10 @@ def format_run(run: Run) -> str:
         lines.append(f"\nAnswer: {run.answer}")
 
     totals = run.totals()
-    cost = totals["cost"]
     lines += [
         f"\nTool calls: {totals['tool_calls']}",
         f"Time: {totals['seconds']:.1f}s",
         f"Tokens: {totals['input_tokens']:,} in, {totals['output_tokens']:,} out",
-        f"Cost: ${cost:.5f}" if cost is not None else "Cost: unknown for this model",
+        f"Cost: {format_cost(totals['cost'])}",
     ]
     return "\n".join(lines)

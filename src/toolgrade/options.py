@@ -48,9 +48,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_server_arguments(generate_parser)
 
-    run_parser = commands.add_parser("run", help="let a model attempt a test case")
+    run_parser = commands.add_parser("run", help="let a model attempt the test cases")
     run_parser.add_argument(
-        "--case", type=int, required=True, help="number of the case, starting at 1"
+        "--case", type=int, help="attempt only this case, counting from 1"
+    )
+    run_parser.add_argument(
+        "--repeat",
+        type=_whole_number,
+        default=1,
+        metavar="TIMES",
+        help="attempts at each case, since models vary (default: %(default)s)",
+    )
+    run_parser.add_argument(
+        "--max-cost",
+        type=_dollars,
+        default=0.25,
+        metavar="DOLLARS",
+        help="stop once this much is spent, or inf for no limit (default: %(default)s)",
     )
     run_parser.add_argument(
         "--model",
@@ -68,7 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("traces"),
         metavar="FOLDER",
-        help="where to save a recording of the run (default: %(default)s)",
+        help="where to save a recording of each run (default: %(default)s)",
     )
     run_parser.add_argument("cases", type=Path, help="YAML file of test cases")
     _add_server_arguments(run_parser)
@@ -90,3 +104,20 @@ def _add_server_arguments(parser: argparse.ArgumentParser) -> None:
         nargs=argparse.REMAINDER,
         help="arguments passed to the program",
     )
+
+
+def _whole_number(text: str) -> int:
+    if not text.isdecimal() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"'{text}' must be a whole number from 1 up")
+    return int(text)
+
+
+def _dollars(text: str) -> float:
+    try:
+        amount = float(text)
+    except ValueError:
+        amount = 0
+    # Written this way round to reject "nan" too, which would never stop a run.
+    if not amount > 0:
+        raise argparse.ArgumentTypeError(f"'{text}' must be an amount above 0")
+    return amount

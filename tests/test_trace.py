@@ -4,7 +4,15 @@ import pytest
 
 from toolgrade.cases import Case
 from toolgrade.models import Reply, ToolCall, ToolResult, Usage
-from toolgrade.trace import Round, Run, Step, TraceError, format_run, save_trace
+from toolgrade.trace import (
+    Round,
+    Run,
+    Step,
+    TraceError,
+    format_run,
+    new_trace_folder,
+    save_trace,
+)
 
 CASE = Case("Greet Zoë.", "greet", {"name": "Zoë"})
 
@@ -19,11 +27,12 @@ def make_run(cost=0.25):
 
 
 def test_a_trace_keeps_everything(tmp_path):
-    path = save_trace(make_run(), CASE, 3, "some-model", tmp_path / "traces")
+    path = save_trace(make_run(), CASE, 3, 2, "some-model", tmp_path)
 
     trace = json.loads(path.read_text(encoding="utf-8"))
     assert trace["model"] == "some-model"
-    assert trace["case_number"] == 3
+    assert path.name == "case-003-run-2.json"
+    assert (trace["case_number"], trace["repeat"]) == (3, 2)
     assert trace["case"]["expected_tool"] == "greet"
     [step] = trace["rounds"][0]["steps"]
     assert step["call"]["arguments"] == '{"name": "Zoë"}'
@@ -39,16 +48,20 @@ def test_a_trace_keeps_everything(tmp_path):
 
 
 def test_traces_are_kept_out_of_git(tmp_path):
-    save_trace(make_run(), CASE, 3, "some-model", tmp_path / "traces")
+    folder = new_trace_folder(tmp_path / "traces")
 
+    assert folder.is_dir()
     assert (tmp_path / "traces" / ".gitignore").read_text("utf-8") == "*\n"
 
 
 def test_a_trace_that_cannot_be_saved_is_reported(tmp_path):
-    (tmp_path / "traces").write_text("a file, not a folder", encoding="utf-8")
+    file = tmp_path / "traces"
+    file.write_text("a file, not a folder", encoding="utf-8")
 
+    with pytest.raises(TraceError, match="could not make the folder"):
+        new_trace_folder(file)
     with pytest.raises(TraceError, match="could not save the trace"):
-        save_trace(make_run(), CASE, 3, "some-model", tmp_path / "traces")
+        save_trace(make_run(), CASE, 3, 2, "some-model", file)
 
 
 def test_the_summary_shows_totals_and_shortens_results():
@@ -60,4 +73,4 @@ def test_the_summary_shows_totals_and_shortens_results():
 
 
 def test_an_unknown_price_is_not_shown_as_free():
-    assert "Cost: unknown for this model" in format_run(make_run(cost=None))
+    assert "Cost: unknown price" in format_run(make_run(cost=None))

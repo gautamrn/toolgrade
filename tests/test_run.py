@@ -8,7 +8,7 @@ from mcp import StdioServerParameters
 
 from toolgrade.cli import main
 from toolgrade.connect import ConnectError
-from toolgrade.models import Reply, ToolCall, ToolResult
+from toolgrade.models import ModelError, Reply, ToolCall, ToolResult
 from toolgrade.run import MAX_ROUNDS, run_request
 from toolgrade.trace import Run
 
@@ -117,7 +117,7 @@ def test_run_command_changes_only_the_copy(cases, tmp_path, monkeypatch, capsys)
     assert "left: ['new.txt']" in output
     assert "Answer: Deleted." in output
     assert (folder / "old.txt").exists()
-    [path] = (tmp_path / "traces").glob("*.json")
+    [path] = (tmp_path / "traces").glob("*/*.json")
     assert f"Trace: {path.relative_to(tmp_path)}" in output
     assert json.loads(path.read_text("utf-8"))["folder"].endswith("practice")
 
@@ -131,7 +131,7 @@ def test_run_command_saves_a_run_that_fails(cases, tmp_path, monkeypatch, capsys
 
     assert exit_code == 1
     assert "error: the server stopped during 'crash'" in capsys.readouterr().err
-    [path] = (tmp_path / "saved").glob("*.json")
+    [path] = (tmp_path / "saved").glob("*/*.json")
     trace = json.loads(path.read_text("utf-8"))
     assert trace["error"] == "the server stopped during 'crash'"
     assert trace["rounds"][0]["reply"]["calls"][0]["name"] == "crash"
@@ -152,3 +152,45 @@ def test_run_command_needs_an_api_key(cases, tmp_path, monkeypatch, capsys):
 
     assert exit_code == 1
     assert "error: OPENAI_API_KEY is not set" in capsys.readouterr().err
+
+
+def test_a_cut_off_reply_ends_the_run():
+    model = ScriptedModel(Reply("I was about to", cut_off=True))
+
+    with pytest.raises(ModelError, match="got cut off"):
+        run(model)
+
+
+def test_run_command_attempts_every_case_and_repeats(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "toolgrade.cli.openai_model",
+        lambda name, tools: ScriptedModel(call("greet", '{"name": "Leo"}'), Reply("Hi.")),
+    )
+    cases = tmp_path / "cases.yaml"
+    case = "- {intent: Greet Leo., expected_tool: greet, arguments: {name: Leo}}\n"
+    cases.write_text(case * 2, encoding="utf-8")
+
+    options = ["--repeat", "2", "--max-cost", "inf", str(cases)]
+    exit_code = main(["run", *options, DEMO.command, *DEMO.args])
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert "[4/4] case 2 (normal): greet (" in output
+    assert "4 of 4 runs saved to traces" in output
+    names = sorted(path.name for path in (tmp_path / "traces").glob("*/*"))
+    assert names == [
+        "case-001-run-1.json",
+        "case-001-run-2.json",
+        "case-002-run-1.json",
+        "case-002-run-2.json",
+        "server.log",
+    ]
+
+
+@pytest.mark.parametrize(
+    "option", [["--repeat", "0"], ["--max-cost", "0"], ["--max-cost", "nan"]]
+)
+def test_run_command_rejects_limits_that_make_no_sense(option, cases):
+    with pytest.raises(SystemExit):
+        main(["run", *option, cases, DEMO.command, *DEMO.args])

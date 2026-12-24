@@ -5,13 +5,14 @@ import time
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
 from pathlib import Path
+from typing import TextIO
 
 import httpx2
 from mcp import Client, MCPError, StdioServerParameters, Tool
 from mcp.shared.exceptions import ConnectionClosedError
 
 from toolgrade.connect import ConnectError, Server, connect
-from toolgrade.models import Model, ToolCall, ToolResult
+from toolgrade.models import Model, ModelError, ToolCall, ToolResult
 from toolgrade.sandbox import SandboxError, fresh_copy
 from toolgrade.trace import Round, Run, Step
 
@@ -26,6 +27,7 @@ async def run_request(
     start_model: Callable[[Sequence[Tool]], Model],
     timeout: float,
     run: Run,
+    log: TextIO | None = None,
 ) -> None:
     """Attempt one request, recording it in `run` as it goes.
 
@@ -37,7 +39,7 @@ async def run_request(
         if copy and isinstance(server, StdioServerParameters):
             server = server.model_copy(update={"cwd": str(copy)})
             run.folder = str(copy)
-        async with connect(server, timeout) as (client, tools):
+        async with connect(server, timeout, log) as (client, tools):
             run.server = f"{client.server_info.name} {client.server_info.version}".strip()
             run.tools = [
                 {
@@ -60,6 +62,8 @@ async def agent_loop(
         reply = await model(message)
         round_ = Round(reply, time.perf_counter() - start)
         run.rounds.append(round_)
+        if reply.cut_off:
+            raise ModelError("the model's reply was too long and got cut off")
         if not reply.calls:
             run.answer = reply.text
             return
