@@ -1,7 +1,12 @@
 import pytest
 
 from toolgrade.cases import Case
-from toolgrade.score import Call, chose_right_tool, passed_right_arguments
+from toolgrade.score import (
+    Call,
+    chose_right_tool,
+    made_no_repeat_calls,
+    passed_right_arguments,
+)
 
 MOVE = Case("Rename a.txt to b.txt.", "move_file", {}, also_accept=("rename_file",))
 NO_TOOL = Case("Restore last week's version.", None, {}, kind="no_tool")
@@ -122,6 +127,26 @@ def test_any_accepted_call_with_the_right_arguments_passes():
     ]
 
     assert passed_right_arguments(EDIT, calls, SCHEMAS, FOLDER) is True
+
+
+def read(path, failed=False):
+    return Call("read", {"path": path}, failed)
+
+
+@pytest.mark.parametrize(
+    ("calls", "expected"),
+    [
+        ([read("a.txt"), read("b.txt")], True),
+        ([read("a.txt", failed=True), read("a.txt")], True),
+        ([read("a.txt"), Call("edit", {"path": "a.txt"}, False), read("a.txt")], True),
+        ([read("a.txt"), read("a.txt")], False),
+        ([read("a.txt"), read("b.txt"), read("a.txt")], False),
+        ([read("a.txt"), read(rf"{FOLDER}\a.txt")], False),
+        ([], None),
+    ],
+)
+def test_repeating_a_call_that_worked_is_waste(calls, expected):
+    assert made_no_repeat_calls(calls, FOLDER) is expected
 
 
 def test_arguments_arent_graded_when_no_accepted_tool_was_called():

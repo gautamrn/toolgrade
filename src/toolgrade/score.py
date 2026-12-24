@@ -9,7 +9,7 @@ from toolgrade.cases import Case
 
 # A trace as `run` saved it.
 Trace = dict[str, Any]
-DIMENSIONS = ("tool", "arguments")
+DIMENSIONS = ("tool", "arguments", "calls")
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,7 @@ def score_trace(trace: Trace) -> dict[str, bool | None]:
     return {
         "tool": chose_right_tool(case, [call.name for call in calls]),
         "arguments": passed_right_arguments(case, calls, schemas, trace["folder"]),
+        "calls": made_no_repeat_calls(calls, trace["folder"]),
     }
 
 
@@ -89,6 +90,27 @@ def passed_right_arguments(
         _same_arguments(case.arguments, call.arguments, schemas.get(call.name), folder)
         for call in tried
     )
+
+
+def made_no_repeat_calls(calls: Sequence[Call], folder: str | None) -> bool | None:
+    """Whether no call repeated one that had already worked. None if there were none.
+
+    Retrying a failed call is recovery, not waste. Repeats with another tool's call
+    in between are allowed, since that call may have changed the answer, as when
+    reading a file again after editing it. So some waste goes uncounted.
+    """
+    if not calls:
+        return None
+    worked: set[tuple[str, str]] = set()
+    for call in calls:
+        key = (call.name, _canonical(call.arguments, folder))
+        if key in worked:
+            return False
+        if not call.failed:
+            if any(name != call.name for name, _ in worked):
+                worked = set()
+            worked.add(key)
+    return True
 
 
 def _same_arguments(
