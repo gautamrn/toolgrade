@@ -1,0 +1,5 @@
+Weekly meeting, March 4
+
+- Maya will finish the signup page by Friday.
+- Leo is moving the database on Tuesday night.
+- We still need a name for the spring release.

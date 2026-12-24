@@ -1,0 +1,16 @@
+Incident report: signup page outage
+
+09:02 First customer reports an error.
+09:05 Alert fires for failed signups.
+09:07 Leo starts investigating.
+09:15 Signups are paused.
+09:21 The cause is found: a full disk on the database server.
+09:30 Old log files are deleted.
+09:34 Signups are turned back on.
+09:40 Failed signups drop to zero.
+10:00 The incident is closed.
+
+Follow-up:
+- Add an alert for disk space.
+- Delete old log files every week.
+- Write a guide for pausing signups.

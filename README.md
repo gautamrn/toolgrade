@@ -78,6 +78,15 @@ requests. Two cases from the filesystem server:
     a ZIP archive named `project-backup.zip` in the parent directory.
 ```
 
+For a server that works on files, add `--files` with a small folder of practice files,
+so the requests are about files that exist:
+
+```sh
+toolgrade generate --out cases.yaml --files examples/filesystem npx -y @modelcontextprotocol/server-filesystem .
+```
+
+The contents of that folder are sent to OpenAI, so don't use one with private files.
+
 There are four kinds of case:
 
 | Kind | What it tests |

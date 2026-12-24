@@ -23,6 +23,7 @@ from toolgrade.generate import (
 from toolgrade.introspect import build_catalog, format_catalog, is_deprecated
 from toolgrade.plans import plan_cases
 from toolgrade.review import review_hints
+from toolgrade.sandbox import SandboxError, describe_files
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -56,6 +57,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--model",
         default=DEFAULT_MODEL,
         help="OpenAI model that writes the cases (default: %(default)s)",
+    )
+    generate_parser.add_argument(
+        "--files",
+        type=Path,
+        metavar="FOLDER",
+        help="folder the cases should be about; its contents are sent to OpenAI",
     )
     _add_server_arguments(generate_parser)
     return parser
@@ -100,12 +107,15 @@ def print_review_hints(cases: Sequence[Case]) -> None:
         print(f"review {hint}")
 
 
-def write_cases(path: Path, model: str, server: Server, timeout: float) -> int:
+def write_cases(
+    path: Path, model: str, folder: Path | None, server: Server, timeout: float
+) -> int:
     # Check everything that's free before making paid API calls.
     if path.exists():
         raise CaseError(f"'{path}' already exists; choose another name")
+    files = describe_files(folder) if folder else None
     load_dotenv(".env")
-    writer = openai_case_writer(model)
+    writer = openai_case_writer(model, files)
     tools = asyncio.run(fetch_tools(server, timeout))
 
     plans = plan_cases(tools)
@@ -147,8 +157,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if options.command == "check":
             return check_cases(options.cases, server, options.timeout)
         if options.command == "generate":
-            return write_cases(options.out, options.model, server, options.timeout)
+            return write_cases(
+                options.out, options.model, options.files, server, options.timeout
+            )
         return list_tools(server, options.timeout)
-    except (CaseError, ConnectError, GenerateError) as error:
+    except (CaseError, ConnectError, GenerateError, SandboxError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

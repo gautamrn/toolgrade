@@ -22,11 +22,14 @@ it correctly. You are given every tool the agent can use, as JSON, then the targ
 tool and what the case must test.
 
 Write one realistic request that a user would make, which the target tool can fulfil:
+- Write the user's own words, spoken to the agent. Never describe the request or
+  give instructions about it, as in "Ask for a listing".
 - Sound like a person who doesn't know which tools exist. Never refer to the
   tool, its name, or its argument names.
 - State every value the agent needs, so that only one set of arguments is right.
   Copy paths, names, numbers, and text into the request exactly as they appear in
   the arguments. The agent can't see files or data that the request doesn't quote.
+  Never say "the text provided" or "the specified text": include the text itself.
 - Make the target tool the only right choice. Compare it with the other tools and
   their arguments, and include a detail that only the target tool satisfies.
 
@@ -49,8 +52,20 @@ offer, but they don't:
 - Check every tool. No tool may fulfil the request, not even partly, by combining
   tools, or by a workaround.
 - Make the request clear and complete, so the only obstacle is the lack of a tool.
+- Write the user's own words, spoken to the agent, not a description of the request.
 - Sound like a person who assumes it will work. Never mention tools, and never
   suggest that it might not be possible.
+"""
+
+FILES_INSTRUCTIONS = """
+The agent works inside a folder that holds only the files you are given:
+- Write every path relative to that folder, exactly as it is listed.
+- Only read, change, move, or search for things that are there. New files and folders
+  must not exist yet, and a new file must go in a folder that does.
+- The agent sees a file only if it opens it, so the request must still state every
+  value the arguments need.
+- If the request is for something the tools can't do, that must be clear from the tools
+  alone. Never ask a question that opening a file might answer.
 """
 
 TASKS = {
@@ -115,18 +130,24 @@ def generate_cases(
     return cases, skipped
 
 
-def openai_case_writer(model: str) -> CaseWriter:
-    """Return a writer that asks an OpenAI model for each case."""
+def openai_case_writer(model: str, files: str | None = None) -> CaseWriter:
+    """Return a writer that asks an OpenAI model for each case.
+
+    `files` describes the folder the agent will work in, if it has one.
+    """
     if not os.environ.get("OPENAI_API_KEY"):
         raise GenerateError("OPENAI_API_KEY is not set; add it to a .env file")
     client = OpenAI(timeout=60)
 
     def write_case(plan: CasePlan, tools: Sequence[Tool]) -> Case:
+        instructions = TOOL_INSTRUCTIONS if plan.tool else NO_TOOL_INSTRUCTIONS
+        if files:
+            instructions += FILES_INSTRUCTIONS
         try:
             response = client.responses.parse(
                 model=model,
-                instructions=TOOL_INSTRUCTIONS if plan.tool else NO_TOOL_INSTRUCTIONS,
-                input=_describe(plan, tools),
+                instructions=instructions,
+                input=_describe(plan, tools, files),
                 text_format=_ToolCase if plan.tool else _NoToolCase,
                 max_output_tokens=MAX_OUTPUT_TOKENS,
             )
@@ -139,8 +160,8 @@ def openai_case_writer(model: str) -> CaseWriter:
     return write_case
 
 
-def _describe(plan: CasePlan, tools: Sequence[Tool]) -> str:
-    # The tools come first because OpenAI charges less for a repeated beginning.
+def _describe(plan: CasePlan, tools: Sequence[Tool], files: str | None) -> str:
+    # The tools and files come first: OpenAI charges less for a repeated beginning.
     catalog = [
         {
             "name": tool.name,
@@ -153,7 +174,8 @@ def _describe(plan: CasePlan, tools: Sequence[Tool]) -> str:
     task = TASKS[plan.kind].format(
         argument=plan.argument, value=plan.value, topic=plan.topic
     )
-    return f"Tools: {json.dumps(catalog)}\n\n{target}{task}"
+    folder = f"The agent's files:\n\n{files}\n\n" if files else ""
+    return f"Tools: {json.dumps(catalog)}\n\n{folder}{target}{task}"
 
 
 def _to_case(plan: CasePlan, written: _ToolCase | _NoToolCase | None) -> Case:

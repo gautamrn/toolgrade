@@ -120,13 +120,24 @@ def test_generate_command_saves_every_kind_of_case(tmp_path, monkeypatch, capsys
             missing = (plan.argument,)
         return Case("Hi", plan.tool.name, arguments, kind=plan.kind, missing=missing)
 
-    monkeypatch.setattr("toolgrade.cli.openai_case_writer", lambda model: write_case)
-    path = tmp_path / "cases.yaml"
+    seen_files = []
 
-    exit_code = main(["generate", "--out", str(path), sys.executable, str(DEMO_SERVER)])
+    def fake_writer(model, files):
+        seen_files.append(files)
+        return write_case
+
+    monkeypatch.setattr("toolgrade.cli.openai_case_writer", fake_writer)
+    path = tmp_path / "cases.yaml"
+    folder = tmp_path / "files"
+    folder.mkdir()
+    (folder / "todo.txt").write_text("buy milk", encoding="utf-8")
+
+    options = ["--out", str(path), "--files", str(folder)]
+    exit_code = main(["generate", *options, sys.executable, str(DEMO_SERVER)])
 
     output = capsys.readouterr().out
     assert exit_code == 0
+    assert seen_files == ["File todo.txt:\nbuy milk"]
     assert "Writing 6 cases" in output
     assert "review case 1: the request never says a = 5" in output
     assert "6 cases saved" in output

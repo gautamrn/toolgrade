@@ -24,6 +24,8 @@ def _case_hints(case: Case) -> Iterator[str]:
         return
 
     intent = _normalize(case.intent)
+    if re.match(r"ask (for|the user)\b", intent):
+        yield "the request sounds like instructions, not something a user would say"
     # A name like "add" is also an ordinary word, but "read_file" is a giveaway.
     if re.search(r"[^a-z]", case.expected_tool) and _normalize(
         case.expected_tool
